@@ -28,7 +28,7 @@ const ICONS = {
   more: 'M4 6h16M4 12h16M4 18h16', quote: 'M6 2h9l4 4v16H6zM12.500 10v7M9 13.500h7', invoice: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   person: 'M10 11a4 4 0 100-8 4 4 0 000 8zM3 21c0-4 3-6 7-6 1.500 0 3 .3 4 1M18 14v6M15 17h6', items: 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10',
   expenses: 'M3 6h16v14H3zM3 10h18v6H3M16 13h1', reminders: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4', summary: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
-  settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6', warn: 'M12 3l10 18H2zM12 10v4M12 17v.5', empty: 'M3 13l3-8h12l3 8v7H3zM3 13h5l1 3h6l1-3h5',
+  check: 'M5 13l5 5L20 7', settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6', warn: 'M12 3l10 18H2zM12 10v4M12 17v.5', empty: 'M3 13l3-8h12l3 8v7H3zM3 13h5l1 3h6l1-3h5',
   drop: 'M12 2C8 8 5 11.500 5 15a7 7 0 0014 0c0-3.500-3-7-7-13zM13 9l-3 6h4l-3 5'
 };
 function icon(name) {
@@ -36,9 +36,14 @@ function icon(name) {
   svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); path.setAttribute('d', ICONS[name] || ICONS.docs);
   svg.append(path); return svg;
 }
+// Dibuix de cada tipus de feina: flama, floc de neu, gota o clau.
+const KIND_ART = {
+  gas: [['soft', 'M25 4c1.500 9 12.500 13.500 12.500 25.500a13.500 13.500 0 01-27 0c0-6.500 3.200-10 6.500-13 .2 4 1.800 6 4 7C19.500 16 21 9 25 4z'], ['dot', 'M24.500 25c3 4.200 6 6.500 6 10.500a6.500 6.500 0 01-13 0c0-4 4-6.300 7-10.500z']],
+  clima: [['cold', 'M24 5v38M7.500 14.500l33 19M40.500 14.500l-33 19M24 12l-5-4M24 12l5-4M24 36l-5 4M24 36l5 4M13.600 18l-6.100-.6M13.600 18l-2.100-5.800M34.400 30l6.100.6M34.400 30l2.100 5.800M34.400 18l6.100-.6M34.400 18l2.100-5.800M13.600 30l-6.100.6M13.600 30l-2.100 5.800']],
+  aigua: [['soft', 'M24 4C17.500 13.500 10 21 10 30a14 14 0 0028 0C38 21 30.500 13.500 24 4z'], ['glint', 'M16.500 30a7.500 7.500 0 006.500 7.500']]
+};
 const lead = (content, cls) => h('span', { class: 'lead ' + (cls || '') }, content);
 const initials = n => (String(n).match(/(?<![\p{L}\p{N}])\p{L}/gu) || ['?']).slice(-2).join('').toUpperCase();
-const dateLead = iso => iso ? lead([h('b', {}, iso.slice(8)), new Date(iso + 'T12:00').toLocaleDateString(db.settings.lang + '-ES', { month: 'short' }).replace(/^de |\.$/g, '')], 'date') : lead(icon('jobs'));
 // Icones dels accessos ràpids, a dos tons: cada capa és [classe, traç].
 const ART = {
   jobs: [['soft', 'M29.5 7a11 11 0 00-10.3 14.8L7.6 33.4a4.6 4.6 0 006.5 6.5l11.6-11.6A11 11 0 0040 14.6l-6.6 6.6-6.1-1.5-1.5-6.1L32.4 7a11 11 0 00-2.9 0z'], ['dot', 'M10.9 34.4a2.2 2.2 0 100 4.4 2.2 2.2 0 000-4.4z'], ['shine', 'M38 30l1.6 4.4L44 36l-4.4 1.6L38 42l-1.6-4.4L32 36l4.4-1.6z']],
@@ -49,7 +54,7 @@ const ART = {
 function art(name) {
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 48 48'); svg.setAttribute('aria-hidden', 'true');
-  for (const [cls, d] of ART[name]) { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', cls); p.setAttribute('d', d); svg.append(p); }
+  for (const [cls, d] of ART[name] || KIND_ART[name]) { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', cls); p.setAttribute('d', d); svg.append(p); }
   return svg;
 }
 const tile = (name, label, fn) => h('button', { type: 'button', class: 'tile t-' + name, onclick: fn }, h('i', {}, art(name)), label);
@@ -319,9 +324,10 @@ function longList(items, toRow, size = 60) {
   };
   add(); return h('div', {}, box, more);
 }
-const header = (title, ...actions) => h('header', {}, h('h1', {}, title), h('div', { class: 'actions' }, actions));
+const header = (title, ...actions) => h('header', {}, h('span', { class: 'hicon' }, icon(current)), h('h1', {}, title), h('div', { class: 'actions' }, actions));
+const callLink = c => c?.phone && h('a', { class: 'button', href: 'tel:' + c.phone.replace(/[^\d+]/g, '') }, t('call'));
 const contact = c => c && h('div', { class: 'actions' },
-  c.phone && h('a', { class: 'button', href: 'tel:' + c.phone.replace(/[^\d+]/g, '') }, t('call')),
+  callLink(c),
   c.phone && h('a', { class: 'button', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + c.phone.replace(/\D/g, '').replace(/^00/, '').replace(/^([6789]\d{8})$/, '34$1') }, 'WhatsApp'),
   c.address && mapLink(c.address));
 const mapLink = a => h('a', { class: 'button', target: '_blank', rel: 'noopener', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a) }, t('map'));
@@ -332,7 +338,38 @@ function searchList(items, text, toRow) {
   paint('');
   return [h('input', { type: 'search', placeholder: t('search'), 'aria-label': t('search'), oninput: e => paint(e.target.value) }), out];
 }
-const jobRow = j => row(j.title, [C.fdate(j.date), j.time, cname(j.clientId)].filter(Boolean).join(' · '), badge(j.status), '#jobs/' + j.id, null, dateLead(j.date));
+const kindArt = j => { const k = C.jobKind(j); return h('i', { class: 'kind k-' + k }, art(k === 'altres' ? 'jobs' : k)); };
+const relDay = iso => iso === C.today() ? t('todayS') : iso === C.addDays(C.today(), 1) ? t('tomorrow') : C.fdate(iso);
+const jobRow = j => row(j.title, [[relDay(j.date), j.time].filter(Boolean).join(' '), cname(j.clientId)].filter(Boolean).join(' · '), badge(j.status), '#jobs/' + j.id, null, kindArt(j));
+// La gota del logotip s'omple amb el que ja s'ha cobrat.
+let dropId = 0;
+function drop(pct) {
+  const NS = 'http://www.w3.org/2000/svg', el = (tag, at, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); e.append(...kids); return e; };
+  const id = 'gota' + ++dropId, shape = 'M60 6C44 32 14 58 14 92a46 46 0 0092 0C106 58 76 32 60 6z', wave = 'M-120 0q15-7 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0 30 0V150H-120z';
+  const water = el('g', { class: 'water' }, el('path', { d: wave, class: 'w2' }), el('path', { d: wave, class: 'w1' }));
+  water.style.setProperty('--y', (138 - Math.min(100, Math.max(0, pct)) * 1.22).toFixed(1) + 'px');
+  return el('svg', { viewBox: '0 0 120 146', class: 'drop', 'aria-hidden': 'true' }, el('clipPath', { id }, el('path', { d: shape })), el('path', { d: shape, class: 'glass' }), el('g', { 'clip-path': 'url(#' + id + ')' }, water), el('path', { d: shape, class: 'edge' }), el('path', { d: 'M30 92a30 30 0 0022 29', class: 'shine' }));
+}
+// Festa curta en cobrar o acabar una feina. Amb «redueix el moviment», només el missatge.
+function celebrate(msg) {
+  toast(msg);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const tick = icon('check'), box = h('div', { class: 'party', 'aria-hidden': 'true' }, h('b', {}, tick));
+  for (let i = 0; i < 28; i++) {
+    const s = h('i'), a = i / 28 * Math.PI * 2, far = 110 + (i * 53) % 130;
+    s.style.setProperty('--x', Math.round(Math.cos(a) * far) + 'px'); s.style.setProperty('--y', Math.round(Math.sin(a) * far) + 'px'); s.style.setProperty('--d', (i * 37) % 160 + 'ms');
+    s.className = 'p' + i % 4; box.append(s);
+  }
+  document.body.append(box); setTimeout(() => box.remove(), 1700);
+}
+async function finishJob(j) { const live = byId('jobs', j.id); live.status = 'done'; delete live.timer; if (await save()) { render(); celebrate(t('jobDone')); } }
+// L'import puja fins al valor en obrir la pantalla.
+function countUp(el, cents) {
+  if (!entering || cents < 100 || matchMedia('(prefers-reduced-motion: reduce)').matches) return el;
+  const from = performance.now(), run = now => { const p = Math.min(1, (now - from) / 700); el.textContent = C.eur(Math.round(cents * (1 - (1 - p) ** 3))); if (p < 1) requestAnimationFrame(run); };
+  requestAnimationFrame(run); return el;
+}
+let entering = true, current = 'home';
 const COLORS = ['granat', 'petroli', 'blau', 'verd', 'morat', 'taronja', 'gris'];
 // Qui tenia triat «clar» o «fosc» conserva el blau petroli.
 const colorOf = s => COLORS.includes(s.color) ? s.color : ['light', 'dark'].includes(s.theme) ? 'petroli' : 'granat';
@@ -359,7 +396,7 @@ function dunning(d) {
 const remRow = r => h('div', { class: 'rem' }, row(r.title, C.fdate(r.date) + ' · ' + cname(r.clientId), r.date <= C.today() ? h('span', { class: 'badge due' }, '!') : '', null, () => editReminder(r), lead(icon('reminders'))),
   h('div', { class: 'actions' }, btn(t('doneRem'), () => {
     const every = Math.round(C.num(r.every));
-    if (every > 0) { do r.date = C.addMonths(r.date, every); while (r.date <= C.today()); save().then(render); }
+    if (every > 0) { do r.date = C.addMonths(r.date, every); while (r.date <= C.today()); save().then(() => render()); }
     else if (confirm(t('confirmDel'))) remove('reminders', r.id);
   }), btn(t('calendar'), () => {
     const esc = s => String(s).replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
@@ -458,7 +495,7 @@ const paymentForm = d => form(t('addPayment'), [['amount', t('amount'), 'num', {
     const live = byId('docs', d.id);
     live.payments = [...(live.payments || []), { id: uid(), amount, date: v.date, method: v.method }];
     if (C.pending(live) <= 0) live.status = 'paid';
-    if (await save()) render();
+    if (await save()) { render(); if (live.status === 'paid') celebrate(t('gotPaid')); }
   });
 const advanceForm = q => form(t('advance'), [['pct', t('advancePct'), 'num', { required: true }]], { pct: '30' }, v => {
   const pct = C.num(v.pct);
@@ -512,7 +549,7 @@ function lock() {
   $('#nav').replaceChildren(); $('#nav').hidden = true;
   $('#main').replaceChildren(h('form', { class: 'hero lock', onsubmit: async e => {
     e.preventDefault(); if (busy) return; busy = true;
-    if (await tryPin(input.value)) { locked = false; $('#nav').hidden = false; db = await Store.load(); render(); showUpdate(); afterUnlock?.(); afterUnlock = null; }
+    if (await tryPin(input.value)) { locked = false; $('#nav').hidden = false; db = await Store.load(); render(true); showUpdate(); afterUnlock?.(); afterUnlock = null; }
     else { input.value = ''; input.focus(); }
     busy = false;
   } }, h('img', { src: ICON, alt: '', class: 'lockicon' }), h('h1', {}, 'AlberClima'), h('p', {}, t('enterPin')), input, h('button', { type: 'submit', class: 'primary' }, t('unlock'))));
@@ -563,40 +600,46 @@ const views = {
     const monday = C.addDays(today, -((new Date(today + 'T12:00').getDay() + 6) % 7));
     const week = [0, 1, 2, 3, 4, 5, 6].map(i => C.addDays(monday, i));
     const card = (cls, title, ...kids) => h('section', { class: 'card ' + cls }, h('h2', {}, title), ...kids);
-    const stat = (href, value, label, cls) => h('a', { href, class: cls || null }, h('b', {}, value), h('span', {}, label));
+    const stat = (href, value, label, name) => h('a', { href }, h('i', {}, icon(name)), h('b', {}, value), h('span', {}, label));
+    const first = next[0], owed = due.reduce((s, d) => s + C.pending(d), 0), over = due.filter(d => stateOf(d) === 'overdue').reduce((s, d) => s + C.pending(d), 0);
+    const quick = h('div', { class: 'quick' },
+      tile('jobs', t('job'), () => editJob()), tile('quote', t('quote'), () => addDoc(newDoc('quote'))),
+      tile('invoice', t('invoice'), () => addDoc(newDoc('invoice'))), tile('person', t('client'), () => editClient()));
     return [
       !db.settings.nif && !db.docs.length ? [h('h2', {}, t('start')), h('div', { class: 'list steps' },
         row('1. ' + t('start1'), t('start1s'), '›', '#settings', null, lead(icon('settings'))),
         row('2. ' + t('start2'), t('start2s'), db.clients.length ? '✓' : '›', null, () => editClient(), lead(icon('person'))),
         row('3. ' + t('start3'), t('start3s'), db.jobs.length ? '✓' : '›', null, () => editJob(), lead(icon('jobs'))))] : null,
       h('div', { class: 'dash' },
-        h('section', { class: 'hero' },
+        h('section', { class: first ? 'hero' : 'hero solo' },
           h('div', { class: 'herotop' }, h('img', { src: ICON, alt: '' }),
             h('div', {}, h('small', {}, new Date().toLocaleDateString(db.settings.lang + '-ES', { weekday: 'long', day: 'numeric', month: 'long' })),
               h('h1', {}, db.settings.name || 'AlberClima'))),
           Drive.clientId() ? h('button', { type: 'button', class: 'syncbtn', onclick: syncNow }, t('syncNow')) : null,
           h('div', { class: 'heroRow' },
-            h('div', {}, h('small', {}, t('unpaidInv')), h('div', { class: 'big' }, C.eur(due.reduce((s, d) => s + C.pending(d), 0))),
-              due.some(d => stateOf(d) === 'overdue') ? h('a', { class: 'late', href: '#docs', onclick: () => { ui.tab = 'invoice'; ui.filter = 'overdue'; } }, t('f_overdue') + ': ' + C.eur(due.filter(d => stateOf(d) === 'overdue').reduce((s, d) => s + C.pending(d), 0))) : null),
-            css(h('div', { class: 'ring', title: t('collected') + ' ' + year }, h('span', {}, h('b', {}, pct + '%'), t('collected'))), { '--p': pct + '%' }))),
+            h('div', {}, h('small', {}, t('unpaidInv')), countUp(h('div', { class: 'big' }, C.eur(owed)), owed),
+              over ? h('a', { class: 'late', href: '#docs', onclick: () => { ui.tab = 'invoice'; ui.filter = 'overdue'; } }, t('f_overdue') + ': ' + C.eur(over)) : null),
+            h('div', { class: 'gota', title: t('collected') + ' ' + year }, drop(pct), h('span', {}, h('b', {}, pct + '%'), ' ' + t('collected'))))),
+        first ? h('section', { class: 'nextjob k-' + C.jobKind(first) },
+          h('div', { class: 'bigart' }, art(C.jobKind(first) === 'altres' ? 'jobs' : C.jobKind(first))),
+          h('a', { href: '#jobs/' + first.id }, h('small', {}, t('nextJob')), h('strong', {}, [relDay(first.date), first.time].filter(Boolean).join(', ')), h('b', {}, first.title), h('span', {}, cname(first.clientId)), h('span', {}, first.address || byId('clients', first.clientId)?.address || '')),
+          h('div', { class: 'actions' }, callLink(byId('clients', first.clientId)), (first.address || byId('clients', first.clientId)?.address) && mapLink(first.address || byId('clients', first.clientId).address), btn(t('finish'), () => finishJob(first), 'primary'))) : null,
+        quick,
         card('week', t('agenda'),
           h('div', { class: 'days' }, week.map(d => h('a', { href: '#agenda', class: (d === today ? 'now' : '') + (active.some(j => j.date === d) ? ' busy' : '') }, h('small', {}, new Date(d + 'T12:00').toLocaleDateString(db.settings.lang + '-ES', { weekday: 'narrow' })), h('b', {}, String(+d.slice(8)))))),
-          list(next.slice(0, 3).map(jobRow))),
+          next.length > 1 ? list(next.slice(1, 4).map(jobRow)) : !first ? list([]) : null),
         h('div', { class: 'stats' },
-          stat('#clients', String(db.clients.length), t('clients')),
-          stat('#jobs', String(active.length), t('openJobs')),
-          stat('#summary', C.eur(months[5].sum), t('monthSales'), 'accent'),
-          stat('#expenses', C.eur(months[5].exp), t('monthExpenses'))),
+          stat('#clients', String(db.clients.length), t('clients'), 'clients'),
+          stat('#jobs', String(active.length), t('openJobs'), 'jobs'),
+          stat('#summary', C.eur(months[5].sum), t('monthSales'), 'summary'),
+          stat('#expenses', C.eur(months[5].exp), t('monthExpenses'), 'expenses')),
         card('revenue', t('sales6'),
           h('p', { class: 'key' }, h('span', {}, h('i'), t('sales')), h('span', {}, h('i'), t('spent'))),
-          h('div', { class: 'chart' }, months.map(m => h('div', { title: C.eur(m.sum) + ' / ' + C.eur(m.exp) }, h('span', {}, m.sum ? Math.round(m.sum / 100) + '€' : ''), h('div', {}, bar(m.sum), bar(m.exp)), month(m.key))))),
+          h('div', { class: 'chart' }, months.map(m => h('div', { title: C.eur(m.sum) + ' / ' + C.eur(m.exp) }, h('span', {}, m.sum ? Math.round(m.sum / 100) + ' €' : ''), h('div', {}, bar(m.sum), bar(m.exp)), month(m.key))))),
         card('share', t('byClient') + ' ' + year,
           top.length ? h('div', { class: 'shareRow' },
             css(h('div', { class: 'donut' }, h('span', {}, C.eur(all))), { background: 'conic-gradient(' + slices.join(',') + ')' }),
             h('div', { class: 'ranks' }, top.map(([id, v], i) => h('a', { href: '#clients/' + id }, h('span', {}, cname(id) || '—'), h('b', {}, C.eur(v)), css(h('i'), { width: v / top[0][1] * 100 + '%', background: tones[i] }))))) : list([]))),
-      h('div', { class: 'quick' },
-        tile('jobs', t('job'), () => editJob()), tile('quote', t('quote'), () => addDoc(newDoc('quote'))),
-        tile('invoice', t('invoice'), () => addDoc(newDoc('invoice'))), tile('person', t('client'), () => editClient())),
       stale ? h('div', { class: 'warn' }, icon('warn'), h('span', {}, t('backupWarn')), btn(t('export'), exportBackup)) : null,
       !db.settings.nif && db.docs.length ? h('a', { class: 'warn', href: '#settings' }, icon('settings'), h('span', {}, t('e_company'))) : null,
       late.length ? [h('h2', {}, t('late')), longList(late, jobRow, 20)] : null,
@@ -617,8 +660,8 @@ const views = {
     if (!j) return [header(t('jobs'), btn('+ ' + t('new'), () => editJob(), 'primary')),
       searchList([...db.jobs].sort((a, b) => b.date.localeCompare(a.date)), j => [j.title, cname(j.clientId), j.address, j.notes].join(' '), jobRow)];
     const c = byId('clients', j.clientId);
-    return [header(j.title, btn(t('edit'), () => editJob(j))),
-      h('p', {}, badge(j.status), ' ', [C.fdate(j.date), j.time, cname(j.clientId), j.address].filter(Boolean).join(' · ')), j.notes ? h('p', { class: 'pre' }, j.notes) : null,
+    return [header(j.title, btn(t('edit'), () => editJob(j)), j.status !== 'done' && btn(t('finish'), () => finishJob(j), 'primary')),
+      h('p', { class: 'jobline' }, kindArt(j), h('span', {}, badge(j.status), ' ', [C.fdate(j.date), j.time, cname(j.clientId), j.address].filter(Boolean).join(' · '))), j.notes ? h('p', { class: 'pre' }, j.notes) : null,
       contact(c), j.address ? h('div', { class: 'actions' }, mapLink(j.address)) : null,
       h('div', { class: 'actions' }, btn(j.timer ? t('timerStop') + ' · ' + new Date(j.timer).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : t('timerStart'), () => toggleTimer(j), j.timer ? 'primary' : '')),
       h('h2', {}, t('work')), linesEditor(j, false),
@@ -671,7 +714,7 @@ const views = {
       addDoc(newDoc('invoice', { clientId: d.clientId, lines: copyLines(d.lines), isp: d.isp, irpf: d.irpf, quoteId: d.id, opDate: d.date }));
     }, 'primary'));
     if (d.kind === 'invoice' && locked && d.status !== 'rectified') actions.push(btn(d.repeat ? t('repeatStop') + ' · ' + C.fdate(d.repeat.next) : t('repeatInv'), () => {
-      if (d.repeat) { delete d.repeat; return save().then(render); }
+      if (d.repeat) { delete d.repeat; return save().then(() => render()); }
       form(t('repeatInv'), [['every', t('everyMonths'), 'num', { required: true }]], { every: '1' }, async v => {
         const every = Math.round(C.num(v.every));
         if (!(every > 0 && every <= 24)) { toast(t('badNum')); return false; }
@@ -681,7 +724,7 @@ const views = {
       });
     }));
     if (d.kind === 'invoice' && locked && d.status !== 'rectified') actions.push(
-      d.status === 'due' ? [btn(t('addPayment'), () => paymentForm(d), 'primary'), btn(t('paid'), () => { d.payments = [...(d.payments || []), { id: uid(), amount: C.pending(d), date: C.today(), method: 'transfer' }]; set('status', 'paid'); })]
+      d.status === 'due' ? [btn(t('addPayment'), () => paymentForm(d), 'primary'), btn(t('paid'), () => { d.payments = [...(d.payments || []), { id: uid(), amount: C.pending(d), date: C.today(), method: 'transfer' }]; d.status = 'paid'; save().then(ok => { if (ok) { render(); celebrate(t('gotPaid')); } }); })]
         : btn(t('unpaid'), () => { if (!confirm(t('confirmUnpaid'))) return; d.payments = []; set('status', 'due'); }),
       btn(t('rectify'), () => {
         const prev = db.docs.find(x => x.rectifiesId === d.id);
@@ -692,10 +735,15 @@ const views = {
       }));
     actions.push(btn(t('duplicate'), () => addDoc(newDoc(d.kind === 'rect' ? 'invoice' : d.kind, { clientId: d.clientId, lines: copyLines(d.lines, d.kind === 'rect' ? -1 : 1), isp: d.isp, irpf: d.irpf }))));
     if (!locked) actions.push(btn(t('del'), async () => { if (confirm(t('confirmDel'))) { location.hash = '#docs'; await remove('docs', d.id); } }, 'danger'));
-    return [header(t(d.kind) + ' ' + (d.number || '· ' + t('draft'))), h('p', {}, badge(stateOf(d)), locked ? ' ' + C.fdate(d.date) + ' · ' + d.client.name : '', locked && d.kind === 'invoice' && d.status === 'due' ? ' · ' + t('dueDate') + ' ' + C.fdate(C.dueOf(d, db.settings.payDays)) : ''),
+    const foot = h('div', { class: 'actions' }, d.kind === 'quote' && locked && d.status !== 'invoiced' && !d.signature ? btn(t('sign'), () => signaturePad(sig => { const live = byId('docs', d.id); live.signature = sig; live.signedAt = C.today(); if (live.status === 'sent') live.status = 'accepted'; save().then(() => render()); })) : null,actions), total = C.totals(d).total;
+    const share = d.status === 'paid' ? 100 : total > 0 ? Math.min(100, Math.floor((total - C.pending(d)) / total * 100)) : 0;
+    return [header(t(d.kind) + ' ' + (d.number || '· ' + t('draft'))), !locked ? h('p', {}, badge('draft')) : h('section', { class: 'docsum' }, h('div', {}, badge(stateOf(d)), h('strong', {}, C.eur(C.totals(d).total)), h('b', {}, d.client.name),
+        h('span', {}, C.fdate(d.date) + (d.kind === 'invoice' && d.status === 'due' ? ' · ' + t('dueDate') + ' ' + C.fdate(C.dueOf(d, db.settings.payDays)) : ''))),
+        d.kind === 'invoice' && d.status !== 'rectified' ? h('div', { class: 'gota' }, drop(share), h('span', {}, h('b', {}, share + '%'), ' ' + t('collected'))) : null),
+      locked ? foot : null,
       locked && d.kind === 'invoice' && d.status === 'due' ? dunning(d) : null,
       !locked ? h('div', { class: 'grid' }, h('label', {}, t('client'), h('select', { name: 'clientId', onchange: e => put('clientId', e.target.value) }, clientOptions().map(([v, l]) => h('option', { value: v, selected: v === d.clientId }, l)))),
-        btn('+ ' + t('client'), () => editClient({}, () => { const live = byId('docs', d.id); if (live) live.clientId = db.clients.at(-1).id; save().then(render); })),
+        btn('+ ' + t('client'), () => editClient({}, () => { const live = byId('docs', d.id); if (live) live.clientId = db.clients.at(-1).id; save().then(() => render()); })),
         d.kind === 'quote' ? input('validUntil', t('validUntil'), 'date') : [input('opDate', t('opDate'), 'date'), d.kind === 'invoice' ? input('dueDate', t('dueDate'), 'date') : null],
         input('irpf', t('irpf'), 'text'),
         h('label', { class: 'check' }, t('isp'), h('input', { type: 'checkbox', checked: d.isp, onchange: e => put('isp', e.target.checked) }))) : null,
@@ -705,7 +753,7 @@ const views = {
         row(C.eur(p.amount), C.fdate(p.date) + ' · ' + t(p.method), '✕', null, () => { if (confirm(t('confirmDel'))) { d.payments = d.payments.filter(x => x.id !== p.id); set('status', 'due'); } }, lead(icon('expenses')))))] : null,
       h('label', {}, t('notes'), h('textarea', { rows: '3', value: d.notes || '', disabled: locked, onchange: e => put('notes', e.target.value) })),
       d.signature ? h('p', {}, '✓ ' + t('signed') + ' ' + C.fdate(d.signedAt)) : null,
-      h('div', { class: 'actions' }, d.kind === 'quote' && locked && d.status !== 'invoiced' && !d.signature ? btn(t('sign'), () => signaturePad(sig => { const live = byId('docs', d.id); live.signature = sig; live.signedAt = C.today(); if (live.status === 'sent') live.status = 'accepted'; save().then(render); })) : null, actions)];
+      locked ? null : foot];
   },
   agenda() {
     const open = db.jobs.filter(j => j.status !== 'done').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -750,14 +798,14 @@ const views = {
         save();
       } }));
     return [header(t('settings')),
-      h('label', {}, t('theme'), h('select', { name: 'theme', onchange: e => { s.theme = e.target.value; save().then(render); } }, ['dark', 'light'].map(v => h('option', { value: v, selected: v === (s.theme === 'light' ? 'light' : 'dark') }, t(v))))),
+      h('label', {}, t('theme'), h('select', { name: 'theme', onchange: e => { s.theme = e.target.value; save().then(() => render()); } }, ['dark', 'light'].map(v => h('option', { value: v, selected: v === (s.theme === 'light' ? 'light' : 'dark') }, t(v))))),
       h('p', { class: 'label' }, t('color')),
-      h('div', { class: 'swatches', role: 'group', 'aria-label': t('color') }, COLORS.map(c => h('button', { type: 'button', class: 'swatch' + (colorOf(s) === c ? ' on' : ''), 'data-color': c, title: t('col_' + c), 'aria-label': t('col_' + c), 'aria-pressed': String(colorOf(s) === c), onclick: () => { s.color = c; save().then(render); } }, colorOf(s) === c ? '✓' : ''))),
-      h('label', {}, t('language'), h('select', { name: 'lang', onchange: e => { s.lang = e.target.value; save().then(render); } }, [['ca', 'Català'], ['es', 'Castellano']].map(([v, l]) => h('option', { value: v, selected: v === s.lang }, l)))),
+      h('div', { class: 'swatches', role: 'group', 'aria-label': t('color') }, COLORS.map(c => h('button', { type: 'button', class: 'swatch' + (colorOf(s) === c ? ' on' : ''), 'data-color': c, title: t('col_' + c), 'aria-label': t('col_' + c), 'aria-pressed': String(colorOf(s) === c), onclick: () => { s.color = c; save().then(() => render()); } }, colorOf(s) === c ? '✓' : ''))),
+      h('label', {}, t('language'), h('select', { name: 'lang', onchange: e => { s.lang = e.target.value; save().then(() => render()); } }, [['ca', 'Català'], ['es', 'Castellano']].map(([v, l]) => h('option', { value: v, selected: v === s.lang }, l)))),
       Drive.clientId() ? [h('h2', {}, t('sync')), h('p', { class: 'hint' }, t('syncHint') + (lastSync ? ' ' + t('lastSync') + ': ' + lastSync : '') + (db.devices.length > 1 && letter() ? ' · ' + t('series') + ' ' + letter() : '')),
       h('div', { class: 'actions' }, btn(t('syncNow'), syncNow, 'primary'))] : null,
       h('h2', {}, t('logo')), s.logo ? h('img', { class: 'logo', src: s.logo.data, alt: '' }) : null,
-      h('div', { class: 'actions' }, fileButton(t('pickLogo'), setLogo), s.logo ? btn(t('del'), () => { s.logo = null; save().then(render); }, 'danger') : null),
+      h('div', { class: 'actions' }, fileButton(t('pickLogo'), setLogo), s.logo ? btn(t('del'), () => { s.logo = null; save().then(() => render()); }, 'danger') : null),
       h('h2', {}, t('company')), field('name', t('name')), field('nif', t('nif')), field('address', t('address'), 'area'), field('phone', t('phone')), field('email', t('email')), field('iban', t('iban')), field('reg', t('reg')),
       h('h2', {}, t('docs')), field('rate', t('rate'), 'num'), field('vat', t('defVat'), 'num'), field('validity', t('validity'), 'num'), field('payDays', t('payDays'), 'num'), field('payLink', t('payLink')), field('invPrefix', t('invPrefix')), field('quotePrefix', t('quotePrefix')), field('rectPrefix', t('rectPrefix')), field('terms', t('terms'), 'area'),
       h('h2', {}, t('security')), h('p', { class: 'hint' }, t('pinHint')),
@@ -767,7 +815,9 @@ const views = {
   }
 };
 
-function render() {
+// enter: s'hi arriba de nou, i llavors hi ha animació; en desar, no.
+function render(enter) {
+  enter = enter === true;
   if (locked) return;
   const [name, id] = location.hash.slice(1).split('/');
   const view = Object.hasOwn(views, name) ? name : 'home';
@@ -779,9 +829,17 @@ function render() {
   const tone = getComputedStyle(document.body).getPropertyValue('--a').trim();
   $('meta[name=theme-color]').content = tone; document.documentElement.style.background = tone;
   const top = ['home', 'clients', 'jobs', 'docs'].includes(view) ? view : 'more';
-  $('#nav').replaceChildren(h('div', { class: 'brand' }, h('img', { src: ICON, alt: '' }), 'AlberClima'),
-    ...['home', 'clients', 'jobs', 'docs', 'more'].map(k => h('a', { href: '#' + k, class: top === k ? 'on' : null, 'aria-current': top === k ? 'page' : null }, h('i', {}, icon(k)), t(k))));
-  $('#main').replaceChildren(h('div', {}, views[view](id)));
+  // La barra es conserva entre pantalles perquè l'indicador llisqui d'un botó a l'altre.
+  const nav = $('#nav'), tabs = ['home', 'clients', 'jobs', 'docs', 'more'];
+  if (nav.dataset.lang !== db.settings.lang || !nav.children.length) {
+    nav.dataset.lang = db.settings.lang;
+    nav.replaceChildren(h('div', { class: 'brand' }, h('img', { src: ICON, alt: '' }), 'AlberClima'), h('span', { class: 'pill', 'aria-hidden': 'true' }), ...tabs.map(k => h('a', { href: '#' + k }, h('i', {}, icon(k)), t(k))));
+  }
+  nav.style.setProperty('--i', tabs.indexOf(top));
+  nav.querySelectorAll('a').forEach((a, i) => { const on = tabs[i] === top; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  current = view; entering = enter;
+  $('#main').replaceChildren(h('div', { class: enter ? 'enter' : null }, views[view](id)));
+  entering = false;
   document.title = (view === 'home' ? '' : $('#main h1').textContent + ' · ') + 'AlberClima';
 }
 
@@ -796,7 +854,7 @@ try {
   $('#main').textContent = 'No es poden desar dades en aquest navegador (mode privat?). / No se pueden guardar datos en este navegador (¿modo privado?).';
   return;
 }
-addEventListener('hashchange', () => { closeDialogs(); render(); $('#main').focus({ preventScroll: true }); scrollTo(0, 0); });
+addEventListener('hashchange', () => { closeDialogs(); render(true); $('#main').focus({ preventScroll: true }); scrollTo(0, 0); });
 // Torna a demanar el PIN després de 5 minuts fora de l'app.
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) hiddenAt = Date.now();
@@ -812,7 +870,7 @@ const back = Drive.takeToken();
 const made = C.recurring(db, C.today());
 if (made) save().then(ok => { if (ok && !locked) { render(); toast(t('madeDrafts').replace('{n}', made)); } });
 const resume = async () => { if (await Store.getLocal('syncPending')) { await Store.setLocal('syncPending', null); if (back) syncNow(); } };
-if (pin) { afterUnlock = resume; lock(); } else { render(); resume(); }
+if (pin) { afterUnlock = resume; lock(); } else { render(true); resume(); }
 navigator.storage?.persist?.();
 if (window.updateReady) dispatchEvent(new Event('app-update'));
 })();
