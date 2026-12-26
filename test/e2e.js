@@ -75,7 +75,7 @@ const step = async (name, fn) => { try { await fn(); console.log('ok   ' + name)
   await step('cobrament: import massa gran avisa per sobre del diàleg; parcial i total', async () => {
     await press(p, 'Añadir cobro'); await fill(p, { amount: '99999' }); await p.click('dialog button[type=submit]'); await toastSeen(p, 'números');
     await fill(p, { amount: '590' }); await saveForm(p); await p.getByText('1.000,00 €').first().waitFor();
-    await press(p, 'Marcar cobrada'); await p.getByText('Volver a pendiente').waitFor();
+    await press(p, 'Marcar cobrada'); await p.getByText('Volver a pendiente').waitFor(); await p.waitForSelector('.party'); await toastSeen(p, 'cobrada');
     assert.equal((await data(p)).docs[0].payments.length, 2);
   });
   await step('rectificar i tornar a facturar', async () => {
@@ -88,6 +88,12 @@ const step = async (name, fn) => { try { await fn(); console.log('ok   ' + name)
     await p.setInputFiles('dialog input[type=file]', { name: 't.png', mimeType: 'image/png', buffer: PNG }); await p.waitForSelector('dialog .thumb'); await saveForm(p);
     const e = (await data(p)).expenses[0]; assert.ok(await p.evaluate(id => Store.getPhoto(id), e.photo));
     await visit(p, '#home'); await p.locator('.stats a', { hasText: 'Gastos este mes' }).filter({ hasText: '100,00 €' }).waitFor();
+  });
+  await step('portada: la gota marca el que s’ha cobrat i «Terminar» acaba la feina', async () => {
+    await p.locator('.hero .gota', { hasText: '0% cobrado' }).waitFor(); await p.locator('.nextjob.k-gas', { hasText: 'Hoy' }).waitFor();
+    await press(p, 'Terminar', '.nextjob'); await p.waitForSelector('.nextjob', { state: 'detached' }); await p.waitForSelector('.party', { state: 'detached' });
+    assert.equal((await data(p)).jobs[0].status, 'done');
+    await p.emulateMedia({ reducedMotion: 'reduce' }); await visit(p, '#jobs'); assert.equal(await p.evaluate(() => document.getAnimations().length), 0); await p.emulateMedia({ reducedMotion: 'no-preference' });
   });
   let backup;
   await step('còpia xifrada, contrasenya dolenta i restauració en un altre aparell', async () => {

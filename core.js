@@ -125,6 +125,10 @@
   const dueOf = (d, days) => d.dueDate || addDays(d.date, Number.isFinite(+days) ? +days : 15);
   // Estat que es mostra: una factura per cobrar passada de termini és «overdue».
   const state = (d, today, days) => d.kind === 'invoice' && d.status === 'due' && dueOf(d, days) < today ? 'overdue' : d.status;
+  // Tipus de feina segons el text, per triar-ne el dibuix. L'ordre importa: «bomba de calor» és clima.
+  const KINDS = [['clima', /\b(aires?|clima\w*|splits?|fred|frio|refriger\w*|bomba de calor|aerot\w*)\b/], ['gas', /\b(gas|calder\w*|termos?|escalfador\w*|calenta\w*|calef\w*|radiador\w*|cremador\w*|quemador\w*)\b/],
+    ['aigua', /\b(aigua|agua|fuga\w*|fuit\w*|aixet\w*|grif\w*|banys?|banos?|cuina|cocina|desagu\w*|cisternas?|wc|vater|canonad\w*|tuberia\w*|embus\w*|atasc\w*|desemb\w*|lavabo\w*|dutxa|ducha|plats|fregader\w*|aiguera|goter\w*|humitat\w*|humedad\w*)\b/]];
+  const jobKind = j => { const s = String(j.title || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return (KINDS.find(k => k[1].test(s)) || ['altres'])[0]; };
   const paidSum = d => (d.payments || []).reduce((s, p) => s + p.amount, 0);
   const pending = d => d.status === 'paid' ? 0 : totals(d).total - paidSum(d);
   // Línies d'una factura d'anticip: un percentatge de la base de cada tipus d'IVA.
@@ -278,6 +282,6 @@
     return { salt: b64(salt), hash: b64(await derive(pin, salt, ITER)), fails: 0, until: 0 };
   }
   const pinOk = async (pin, rec) => (await pinRecord(pin, unb64(rec.salt))).hash === rec.hash;
-  const api = { netOf, missingAdvances, nifOk, ibanOk, upgrade, isSale, recurring, dueOf, state, paidSum, pending, advanceLines, stamp, merge, deviceLetter, duplicates, seal, unseal, isSealed, pinRecord, pinOk, num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
+  const api = { jobKind, netOf, missingAdvances, nifOk, ibanOk, upgrade, isSale, recurring, dueOf, state, paidSum, pending, advanceLines, stamp, merge, deviceLetter, duplicates, seal, unseal, isSealed, pinRecord, pinOk, num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
   if (typeof module !== 'undefined') module.exports = api; else g.Core = api;
 })(globalThis);

@@ -105,6 +105,9 @@ test('preus amb punt de milers', () => {
   assert.equal(C.cents('1500'), 150000); assert.equal(C.cents('35.5'), 3550);
   assert.equal(C.num('1.500'), 1.5); // les quantitats ja desades no canvien de valor
 });
+test('tipus de feina segons el títol', () => {
+  for (const [title, k] of [['Caldera no arranca', 'gas'], ['Instal·lar aire al menjador', 'clima'], ['Bomba de calor', 'clima'], ['Fuga en la cocina', 'aigua'], ['Canviar aixeta bany', 'aigua'], ['Tubería rota', 'aigua'], ['Revisió', 'altres'], ['Pedir gasa', 'altres'], [undefined, 'altres']]) assert.equal(C.jobKind({ title }), k, title);
+});
 test('despesa sense IVA', () => {
   assert.equal(C.netOf({ total: 12100, vat: 21 }), 10000); assert.equal(C.netOf({ total: 500, vat: '' }), 500); assert.equal(C.netOf({}), 0);
 });

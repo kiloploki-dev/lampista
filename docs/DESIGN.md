@@ -2,8 +2,12 @@
 Mòbil primer (375 px); a partir de 900 px, barra lateral. Accions de 44 px d'alt com a mínim. Icones SVG pròpies. Els PDF són sempre en blanc.
 
 ## Aspecte i colors
-Fosc (per defecte) o clar, i set colors: granat (per defecte), blau petroli, blau, verd, morat, taronja i gris. El color canvia fons, capçaleres, botons i gràfics; els avisos vermells no canvien.
-Fosc: degradat del color triat, targetes translúcides, text blanc, acció principal en blanc. Clar: fons gris molt clar, targetes blanques i capçalera amb el degradat.
+Fosc (per defecte) o clar, i set colors: granat (per defecte), blau petroli, blau, verd, morat, taronja i gris. Cada color té cinc tons (`--a` fosc, `--b` mitjà, `--t` pastís, `--v` viu i `--w` company). Fosc: targetes de vidre sobre un fons amb llum que es mou a poc a poc. Clar: targetes blanques amb ombra tenyida. Els avisos vermells no canvien.
+La gota del logotip s'omple amb el percentatge cobrat (portada i cada factura).
+Cada feina porta el dibuix del seu tipus segons el títol: flama taronja (gas i calefacció), floc blau (clima), gota turquesa (aigua) i clau morada (altres).
+
+## Moviment
+Només en arribar a una pantalla (no en desar), en canviar de secció i en cobrar una factura o acabar una feina. Amb «redueix el moviment» del sistema, cap animació.
 Contrast mínim 4,5:1 en els set colors i els dos aspectes.
 
 ## Missatges
