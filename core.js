@@ -10,7 +10,8 @@
     return /^-?(\d+(\.\d*)?|\.\d+)$/.test(s) ? Number(s) : NaN;
   };
   const round = x => Math.sign(x) * Math.round(Math.abs(x) + 1e-7);
-  const cents = v => { const n = num(v); return Number.isNaN(n) ? 0 : round(n * 100); };
+  // En un preu, «1.500» són mil cinc-cents: ningú no escriu tres decimals en euros.
+  const cents = v => { const n = num(typeof v === 'string' && /^\s*-?[1-9]\d{0,2}\.\d{3}\s*€?\s*$/.test(v) ? v.replace('.', '') : v); return Number.isNaN(n) ? 0 : round(n * 100); };
   const eur = c => {
     const a = Math.abs(c || 0), i = String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     return (c < 0 ? '-' : '') + i + ',' + String(a % 100).padStart(2, '0') + ' €';
@@ -36,8 +37,9 @@
   const pad = n => String(n).padStart(2, '0');
   const today = (d = new Date()) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const addDays = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return today(new Date(y, m - 1, d + n)); };
-  const addMonths = (iso, n) => {
-    const [y, m, d] = iso.split('-').map(Number);
+  // day: dia original del mes, perquè 31/1 → 28/2 → 31/3 no es quedi al 28.
+  const addMonths = (iso, n, day) => {
+    const [y, m, dd] = iso.split('-').map(Number), d = day || dd;
     const last = new Date(y, m - 1 + n + 1, 0).getDate();
     return today(new Date(y, m - 1 + n, Math.min(d, last)));
   };
@@ -67,6 +69,7 @@
     const prefix = doc.kind === 'quote' ? (s.quotePrefix || 'P') : doc.kind === 'rect' ? (s.rectPrefix || 'R') : doc.kind === 'delivery' ? 'A' : (s.invPrefix || 'F');
     const head = prefix + letter;
     const year = date.slice(0, 4);
+    if (doc.advanceOf && db.docs.some(d => d.id === doc.advanceOf && d.status === 'invoiced')) return 'advance';
     if (invoice && db.docs.some(d => d.number && d.number.startsWith(head + year + '-') && d.date > date)) return 'date';
     doc.number = nextNumber(db.docs, head, year);
     if (doc.kind === 'invoice' && (!doc.dueDate || doc.dueDate < date)) doc.dueDate = addDays(date, Number.isFinite(+s.payDays) ? +s.payDays : 15);
@@ -74,19 +77,33 @@
     doc.issuer = { name: s.name, nif: s.nif, address: s.address, phone: s.phone, email: s.email, iban: s.iban, reg: s.reg };
     doc.client = { name: client.name, nif: client.nif, address: client.address };
     doc.status = doc.kind === 'quote' ? 'sent' : doc.kind === 'invoice' ? 'due' : 'issued';
+    const link = id => id && db.docs.find(d => d.id === id);
+    const source = link(doc.quoteId), wrong = link(doc.rectifiesId);
+    if (source) source.status = 'invoiced';
+    if (wrong) {
+      wrong.status = 'rectified';
+      // Anul·lada la factura, el pressupost o albarà es pot tornar a facturar.
+      const again = link(wrong.quoteId);
+      if (again) again.status = again.kind === 'quote' ? 'accepted' : 'issued';
+    }
     return null;
   }
+  // Anticips ja emesos del pressupost que aquesta factura no descompta.
+  const missingAdvances = (doc, db) => !doc.quoteId ? [] : db.docs.filter(a => a.advanceOf === doc.quoteId && a.number && a.status !== 'rectified' && !doc.lines.some(l => String(l.desc).includes(a.number))).map(a => a.number);
+  // Import sense IVA d'una despesa.
+  const netOf = e => round((e.total || 0) / (1 + (num(e.vat) || 0) / 100));
   function quarter(db, year, q) {
     const inQ = iso => iso && +iso.slice(0, 4) === year && Math.ceil(+iso.slice(5, 7) / 3) === q;
-    let base = 0, vat = 0, irpf = 0, exBase = 0, exVat = 0;
+    let base = 0, vat = 0, irpf = 0, exBase = 0, exVat = 0; const by = {};
     for (const d of db.docs) if (isSale(d) && d.number && inQ(d.date)) {
       const t = totals(d); base += t.base; vat += t.vat; irpf += t.irpf;
+      for (const v of t.vats) { const r = by[v.rate] = by[v.rate] || { rate: v.rate, base: 0, tax: 0 }; r.base += v.base; r.tax += v.tax; }
     }
     for (const e of db.expenses) if (inQ(e.date)) {
-      const r = num(e.vat) || 0, b = round((e.total || 0) / (1 + r / 100));
+      const b = netOf(e);
       exBase += b; exVat += (e.total || 0) - b;
     }
-    return { base, vat, irpf, exBase, exVat, vatDue: vat - exVat, profit: base - exBase };
+    return { rates: Object.values(by).sort((a, b) => b.rate - a.rate), base, vat, irpf, exBase, exVat, vatDue: vat - exVat, profit: base - exBase };
   }
   // Factures repetides: crea l'esborrany quan toca. L'identificador és fix perquè dos aparells no el dupliquin.
   function recurring(db, today) {
@@ -100,7 +117,7 @@
           db.docs.push({ id, kind: 'invoice', clientId: src.clientId, date: today, lines: src.lines.map(l => ({ ...l })), notes: src.notes, status: 'draft', irpf: src.irpf, isp: src.isp });
           made++;
         }
-        r.next = addMonths(r.next, r.every);
+        r.next = addMonths(r.next, r.every, r.day);
       }
     }
     return made;
@@ -137,6 +154,11 @@
       }
     }
     for (const k of Object.keys(next.settings)) if (!LOCAL.includes(k) && !same(prev.settings[k], next.settings[k])) next.settingsAt[k] = now;
+  }
+  // L'ordre decideix la lletra de sèrie: ha de sortir igual es combini en un aparell o en l'altre.
+  function joinDevices(a, b) {
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    return [...new Set([...a.slice(0, i), ...[...a.slice(i), ...b.slice(i)].sort()])];
   }
   // Combina dues còpies: guanya el canvi més recent de cada element.
   function merge(mine, theirs) {
@@ -177,12 +199,25 @@
       const at = (theirs.settingsAt || {})[k] || 0;
       if (!LOCAL.includes(k) && at > (out.settingsAt[k] || 0)) { out.settings[k] = v; out.settingsAt[k] = at; }
     }
-    out.devices = [...new Set([...(mine.devices || []), ...(theirs.devices || [])])];
+    out.devices = joinDevices(mine.devices || [], theirs.devices || []);
     return out;
   }
   // Cada aparell té la seva lletra de sèrie per no repetir números: '', B, C…
   const deviceLetter = (devices, id) => { const i = devices.indexOf(id); return i <= 0 ? '' : String.fromCharCode(65 + i); };
   const duplicates = db => { const seen = new Set(), dup = new Set(); for (const d of db.docs) if (d.number) (seen.has(d.number) ? dup : seen).add(d.number); return [...dup]; };
+  // Lletra o dígit de control del NIF, NIE o CIF espanyol, i de l'IBAN.
+  function nifOk(v) {
+    const s = String(v ?? '').toUpperCase().replace(/[\s.\-]/g, '').replace(/^ES(?=.{9}$)/, '');
+    if (/^[XYZ\d]\d{7}[A-Z]$/.test(s)) return 'TRWAGMYFPDXBNJZSQVHLCKE'[s.slice(0, 8).replace(/^[XYZ]/, c => 'XYZ'.indexOf(c)) % 23] === s[8];
+    if (!/^[A-HJNP-SUVW]\d{7}[\dA-J]$/.test(s)) return false;
+    const sum = [...s.slice(1, 8)].reduce((t, c, i) => t + (i % 2 ? +c : Math.floor(c * 2 / 10) + c * 2 % 10), 0), k = (10 - sum % 10) % 10;
+    return s[8] === String(k) || s[8] === 'JABCDEFGHI'[k];
+  }
+  function ibanOk(v) {
+    const s = String(v ?? '').toUpperCase().replace(/\s/g, '');
+    if (!/^[A-Z]{2}\d{2}[A-Z\d]{11,30}$/.test(s) || (s.startsWith('ES') && s.length !== 24)) return false;
+    return [...(s.slice(4) + s.slice(0, 4))].reduce((r, c) => +(r + String(parseInt(c, 36))) % 97, 0) === 1;
+  }
   const csvCell = v => {
     let s = String(v ?? '');
     if (/^[=+\-@\t\r]/.test(s) && Number.isNaN(num(s))) s = "'" + s; // evita fórmules a Excel
@@ -204,12 +239,19 @@
       if (!Array.isArray(o.db[k]) || o.db[k].some(x => !x || typeof x.id !== 'string')) throw new Error('format');
       db[k] = o.db[k];
     }
-    if (db.docs.some(d => !Array.isArray(d.lines)) || db.jobs.some(j => !Array.isArray(j.photos))) throw new Error('format');
+    const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), linesOk = x => Array.isArray(x) && x.every(obj), iso = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
+    const good = LISTS.every(k => new Set(db[k].map(x => x.id)).size === db[k].length) && obj(o.db.settings) &&
+      db.jobs.every(j => Array.isArray(j.photos) && (j.lines === undefined || linesOk(j.lines))) &&
+      db.docs.every(d => ['invoice', 'rect', 'quote', 'delivery'].includes(d.kind) && linesOk(d.lines) &&
+        (!d.number || (typeof d.number === 'string' && iso(d.date) && obj(d.client) && (d.issuer === undefined || obj(d.issuer)))) &&
+        (d.payments === undefined || (Array.isArray(d.payments) && d.payments.every(p => obj(p) && typeof p.id === 'string' && Number.isFinite(p.amount)))));
+    if (!good) throw new Error('format');
+    for (const j of db.jobs) j.lines = j.lines || [];
     Object.assign(db.settings, o.db.settings);
     for (const k of ['deleted', 'settingsAt']) if (o.db[k] && typeof o.db[k] === 'object') db[k] = o.db[k];
     if (Array.isArray(o.db.devices)) db.devices = o.db.devices;
     const photos = Object.entries(o.photos || {}).filter(([, v]) => typeof v === 'string' && v.startsWith('data:image/'));
-    return { db, photos };
+    return { db, photos, device: typeof o.device === 'string' ? o.device : '' };
   }
   // Xifrat: PBKDF2-SHA256 + AES-GCM (Web Crypto).
   const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
@@ -236,6 +278,6 @@
     return { salt: b64(salt), hash: b64(await derive(pin, salt, ITER)), fails: 0, until: 0 };
   }
   const pinOk = async (pin, rec) => (await pinRecord(pin, unb64(rec.salt))).hash === rec.hash;
-  const api = { upgrade, isSale, recurring, dueOf, state, paidSum, pending, advanceLines, stamp, merge, deviceLetter, duplicates, seal, unseal, isSealed, pinRecord, pinOk, num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
+  const api = { netOf, missingAdvances, nifOk, ibanOk, upgrade, isSale, recurring, dueOf, state, paidSum, pending, advanceLines, stamp, merge, deviceLetter, duplicates, seal, unseal, isSealed, pinRecord, pinOk, num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
   if (typeof module !== 'undefined') module.exports = api; else g.Core = api;
 })(globalThis);
