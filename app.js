@@ -289,9 +289,10 @@ function saveBlob(name, blob) {
 function pdfOf(d) {
   const s = db.settings;
   const view = d.number ? d : { ...d, date: d.date || C.today(), issuer: s, client: byId('clients', d.clientId) || {} };
-  const L = { title: t(d.kind).toUpperCase(), draft: t('draft').toUpperCase(), date: t('date'), opDate: t('opDate'), valid: t('validUntil'), due: t('dueDate'), stamp: t('s_paid').toUpperCase(), payLink: t('payLink'), rectifies: '', client: t('client').toUpperCase(), desc: t('desc'), qty: t('qty'), price: t('price').replace(' €', ''), vat: 'IVA', amount: t('total'), disc: t('disc').replace(' %', ''), base: t('base'), total: t('total').toUpperCase(), isp: t('isp'), reason: t('reason'), pay: t('iban'), accept: t('sign') };
+  const L = { title: t(d.kind), heading: t(d.kind), draft: t('draft'), date: t('date'), opDate: t('opDate'), valid: t('validUntil'), due: t('dueDate'), stamp: t('s_paid').toUpperCase(), payLink: t('payLink'), rectifies: '', client: t('client'), from: t('from'), payTitle: t('payTitle'), terms: t('notes'), signName: t('signName'), signHere: t('signHere'), desc: t('desc'), qty: t('qty'), price: t('price').replace(' €', ''), vat: 'IVA', amount: t('total'), disc: t('disc').replace(' %', ''), base: t('base'), total: t('total'), isp: t('isp'), reason: t('reason'), pay: 'IBAN', accept: t(d.signature ? 'accepted' : 'toAccept') };
   if (d.kind === 'rect') L.rectifies = 'Rectifica la factura';
-  const bytes = Pdf.document({ ...view, issuer: { ...view.issuer, logo: s.logo, payLink: s.payLink } }, C.totals(view), L, C);
+  const css = getComputedStyle(document.body), theme = { a: css.getPropertyValue('--a').trim(), b: css.getPropertyValue('--b').trim() };
+  const bytes = Pdf.document({ ...view, theme, issuer: { ...view.issuer, logo: s.logo, payLink: s.payLink } }, C.totals(view), L, C);
   return new File([bytes], (d.number || t('draft')) + '.pdf', { type: 'application/pdf' });
 }
 const sharePdf = async d => {

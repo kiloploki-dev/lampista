@@ -49,6 +49,18 @@ test('PDF llarg amb accents i paraules enormes', () => {
   assert.ok(s.startsWith('%PDF') && s.endsWith('%%EOF'));
   assert.ok(+s.match(/\/Count (\d+)/)[1] > 3);
 });
+test('PDF: cap text perdut ni valors buits, índex correcte i notes llargues en diverses pàgines', () => {
+  const words = Array.from({ length: 900 }, (_, i) => 'mot' + i), L = { title: 'Pressupost', terms: 'Notes', accept: 'Signa', total: 'Total', base: 'Base', vat: 'IVA', date: 'Data', client: 'Client', from: 'De', desc: 'Desc', qty: 'Q', price: 'P', amount: 'Import', signName: 'Nom', signHere: 'Firma', valid: 'Fins' };
+  const make = x => { const d = inv({ kind: 'quote', number: 'P1', date: '2027-01-01', validUntil: '2027-02-01', issuer: { name: 'Jordi (gas)' }, client: { name: 'A' }, ...x }); return Buffer.from(P.document(d, C.totals(d), L, C)).toString('latin1'); };
+  const s = make({ notes: '   ' + words.slice(0, 450).join(' ') + '\n\n  ' + words.slice(450).join(' ') });
+  const seen = [...s.matchAll(/\bmot\d+\b/g)].map(m => m[0]); assert.deepEqual(seen, words);
+  assert.ok(+s.match(/\/Count (\d+)/)[1] > 1);
+  for (const pdf of [s, make({}), make({ issuer: {}, client: {}, number: '', notes: '' })]) {
+    assert.ok(!/undefined|NaN|null/.test(pdf));
+    const at = +pdf.match(/startxref\n(\d+)/)[1]; assert.equal(pdf.slice(at, at + 4), 'xref');
+    [...pdf.slice(at).matchAll(/^(\d{10}) 00000 n/gm)].forEach((m, i) => assert.ok(pdf.slice(+m[1]).startsWith(i + 1 + ' 0 obj')));
+  }
+});
 test('còpia xifrada i PIN', async () => {
   const s = await C.seal('secret Núria €', 'contrasenya1');
   assert.ok(C.isSealed(s) && !s.includes('secret') && !C.isSealed('{}') && !C.isSealed('x'));
