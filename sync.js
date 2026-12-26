@@ -6,7 +6,7 @@ window.Drive = (() => {
   function signIn() {
     const state = Math.random().toString(36).slice(2) + Date.now();
     sessionStorage.setItem('gstate', state);
-    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: clientId(), redirect_uri: location.origin + location.pathname,
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: clientId(), redirect_uri: location.origin + location.pathname.replace(/index\.html$/, ''),
       response_type: 'token', scope: 'https://www.googleapis.com/auth/drive.appdata', state }));
   }
   // Recull el permís quan Google torna a l'app. Retorna true si n'hi havia.
