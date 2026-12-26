@@ -97,3 +97,17 @@ nav{background:#08283be6;border-top-color:#ffffff1f}
 .lock{max-width:360px;margin:12vh auto;display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 24px;text-align:center}.lock h1,.lock p{margin:0}.lock svg{width:52px;height:52px;color:var(--copper)}.lock input{text-align:center;font-size:1.6rem;letter-spacing:.4em}.lock button{width:100%}
 nav[hidden]{display:none}
 .logo{max-width:180px;max-height:80px;background:#fff;border-radius:12px;padding:8px;display:block}.syncbtn{position:absolute;top:14px;right:14px;z-index:1;background:#ffffff26;color:#fff;min-height:36px;padding:4px 12px;font-size:.82rem}
+.badge.overdue{background:#d64545;color:#fff}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.chips button{white-space:nowrap;border-radius:99px;min-height:36px;padding:4px 14px;font-size:.82rem}.chips button.on{background:#fff;color:var(--on)}
+.sum{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px}.sum b{font-size:1.5rem}
+.late{display:inline-block;background:#d64545;color:#fff;border-radius:99px;padding:4px 12px;font-size:.82rem;font-weight:700;text-decoration:none;margin-bottom:8px}
+/* Aspecte clar: targetes blanques i capçalera de color. */
+body.light{color-scheme:light;--bg:#f2f5f7;--card:#fff;--solid:#fff;--ink:#14252e;--mute:#566b76;--line:#d8e1e6;--brand:#0c6a80;--accent:#a4490c;--soft:#e2f0f4;--warm:#fdeadb;--ok:#14663f;--oksoft:#ddf3e7;--shadow:0 4px 16px #0a314714}
+.light .primary,.light .tabs button.on,.light .chips button.on{background:#0c6a80;color:#fff}.light .tabs{background:#dfe8ec}
+.light .hero .primary,.light .syncbtn{color:#fff}.light .chart i{background:#c4dde4}.light .chart div:last-child i{background:var(--copper)}
+.light dialog{background:#fff;border-color:var(--line)}.light nav{background:#fffffff2;border-top-color:var(--line)}.light #toast{background:#14252e;color:#fff}
+body.light{background:var(--bg)}body.light::before{content:none}
+.light .hero,.light main header{background:linear-gradient(135deg,#0a3147,#0c6a80);border-color:transparent}
+.light main header .primary,.light .hero a.button{background:#fff;color:#0c6a80}
+.tabs button{font-size:.85rem;padding-left:4px;padding-right:4px;white-space:nowrap;min-width:0}
+.light input:not(:disabled),.light select,.light textarea:not(:disabled){background:#fff;color:var(--ink);border-color:var(--line)}.light input::placeholder{color:var(--mute)}

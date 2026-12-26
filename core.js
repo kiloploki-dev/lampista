@@ -50,32 +50,34 @@
     return head + String(max + 1).padStart(4, '0');
   }
   // Retorna un codi d'error o null. Modifica el document només si tot és correcte.
+  const isSale = d => d.kind === 'invoice' || d.kind === 'rect';
   function issue(doc, db, date, letter = '') {
     const s = db.settings;
     if (doc.number) return 'already';
     if (!doc.lines.length || doc.lines.some(l => !String(l.desc || '').trim() || Number.isNaN(num(l.qty)))) return 'lines';
     const client = db.clients.find(c => c.id === doc.clientId);
     if (!client) return 'client';
-    const invoice = doc.kind !== 'quote';
+    const invoice = isSale(doc);
     if (invoice) {
       if (!s.name || !s.nif || !s.address) return 'company';
       if (!client.nif || !client.address) return 'clientdata';
     }
-    const prefix = doc.kind === 'quote' ? (s.quotePrefix || 'P') : doc.kind === 'rect' ? (s.rectPrefix || 'R') : (s.invPrefix || 'F');
+    const prefix = doc.kind === 'quote' ? (s.quotePrefix || 'P') : doc.kind === 'rect' ? (s.rectPrefix || 'R') : doc.kind === 'delivery' ? 'A' : (s.invPrefix || 'F');
     const head = prefix + letter;
     const year = date.slice(0, 4);
     if (invoice && db.docs.some(d => d.number && d.number.startsWith(head + year + '-') && d.date > date)) return 'date';
     doc.number = nextNumber(db.docs, head, year);
+    if (doc.kind === 'invoice' && (!doc.dueDate || doc.dueDate < date)) doc.dueDate = addDays(date, Number.isFinite(+s.payDays) ? +s.payDays : 15);
     doc.date = date;
     doc.issuer = { name: s.name, nif: s.nif, address: s.address, phone: s.phone, email: s.email, iban: s.iban, reg: s.reg };
     doc.client = { name: client.name, nif: client.nif, address: client.address };
-    doc.status = doc.kind === 'quote' ? 'sent' : doc.kind === 'rect' ? 'issued' : 'due';
+    doc.status = doc.kind === 'quote' ? 'sent' : doc.kind === 'invoice' ? 'due' : 'issued';
     return null;
   }
   function quarter(db, year, q) {
     const inQ = iso => iso && +iso.slice(0, 4) === year && Math.ceil(+iso.slice(5, 7) / 3) === q;
     let base = 0, vat = 0, irpf = 0, exBase = 0, exVat = 0;
-    for (const d of db.docs) if (d.kind !== 'quote' && d.number && inQ(d.date)) {
+    for (const d of db.docs) if (isSale(d) && d.number && inQ(d.date)) {
       const t = totals(d); base += t.base; vat += t.vat; irpf += t.irpf;
     }
     for (const e of db.expenses) if (inQ(e.date)) {
@@ -84,6 +86,26 @@
     }
     return { base, vat, irpf, exBase, exVat, vatDue: vat - exVat, profit: base - exBase };
   }
+  // Factures repetides: crea l'esborrany quan toca. L'identificador és fix perquè dos aparells no el dupliquin.
+  function recurring(db, today) {
+    let made = 0;
+    for (const src of [...db.docs]) {
+      const r = src.repeat;
+      if (!r || !(r.every > 0) || src.status === 'rectified') continue;
+      while (r.next <= today) {
+        const id = 'rec-' + src.id + '-' + r.next;
+        if (!db.docs.some(d => d.id === id) && !(db.deleted || {})[id]) {
+          db.docs.push({ id, kind: 'invoice', clientId: src.clientId, date: today, lines: src.lines.map(l => ({ ...l })), notes: src.notes, status: 'draft', irpf: src.irpf, isp: src.isp });
+          made++;
+        }
+        r.next = addMonths(r.next, r.every);
+      }
+    }
+    return made;
+  }
+  const dueOf = (d, days) => d.dueDate || addDays(d.date, Number.isFinite(+days) ? +days : 15);
+  // Estat que es mostra: una factura per cobrar passada de termini és «overdue».
+  const state = (d, today, days) => d.kind === 'invoice' && d.status === 'due' && dueOf(d, days) < today ? 'overdue' : d.status;
   const paidSum = d => (d.payments || []).reduce((s, p) => s + p.amount, 0);
   const pending = d => d.status === 'paid' ? 0 : totals(d).total - paidSum(d);
   // Línies d'una factura d'anticip: un percentatge de la base de cada tipus d'IVA.
@@ -168,7 +190,7 @@
   const empty = () => ({
     v: 1, rev: 0, deleted: {}, devices: [], settingsAt: {}, clients: [], jobs: [], docs: [], items: [], expenses: [], reminders: [],
     settings: { lang: 'ca', name: '', nif: '', address: '', phone: '', email: '', iban: '', reg: '',
-      invPrefix: 'F', quotePrefix: 'P', rectPrefix: 'R', vat: 21, rate: 3500, validity: 30,
+      invPrefix: 'F', quotePrefix: 'P', rectPrefix: 'R', vat: 21, rate: 3500, validity: 30, payDays: 15,
       terms: '', lastBackup: '' }
   });
   // Valida una còpia de seguretat abans de substituir res.
@@ -212,6 +234,6 @@
     return { salt: b64(salt), hash: b64(await derive(pin, salt, ITER)), fails: 0, until: 0 };
   }
   const pinOk = async (pin, rec) => (await pinRecord(pin, unb64(rec.salt))).hash === rec.hash;
-  const api = { paidSum, pending, advanceLines, stamp, merge, deviceLetter, duplicates, seal, unseal, isSealed, pinRecord, pinOk, num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
+  const api = { isSale, recurring, dueOf, state, paidSum, pending, advanceLines, stamp, merge, deviceLetter, duplicates, seal, unseal, isSealed, pinRecord, pinOk, num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
   if (typeof module !== 'undefined') module.exports = api; else g.Core = api;
 })(globalThis);

@@ -78,3 +78,19 @@ test('anticip, lletres i duplicats', () => {
   const d = db(); const i = inv(); d.docs.push(i); C.issue(i, d, '2027-01-01', 'B'); assert.equal(i.number, 'FB2027-0001');
   assert.deepEqual(C.duplicates({ docs: [{ number: 'F1' }, { number: 'F1' }] }), ['F1']);
 });
+test('venciment i vençudes', () => {
+  const d = db(); const i = inv(); d.docs.push(i); d.settings.payDays = 10; C.issue(i, d, '2027-01-01');
+  assert.equal(i.dueDate, '2027-01-11');
+  assert.equal(C.state(i, '2027-01-11', 10), i.status);
+  assert.equal(C.state(i, '2027-01-12', 10), 'overdue');
+  assert.equal(C.state({ ...i, status: 'paid' }, '2028-01-01', 10), 'paid');
+});
+test('albarà no compta com a venda i repetides no es dupliquen', () => {
+  const d = db(); const a = inv({ kind: 'delivery' }); d.docs.push(a); C.issue(a, d, '2027-01-01');
+  assert.equal(a.number, 'A2027-0001'); assert.equal(C.quarter(d, 2027, 1).base, 0);
+  const f = inv({ id: 'f', repeat: { every: 1, next: '2027-02-01' } }); d.docs.push(f);
+  const other = JSON.parse(JSON.stringify(d));
+  assert.equal(C.recurring(d, '2027-03-05'), 2); assert.equal(C.recurring(d, '2027-03-05'), 0);
+  assert.equal(C.recurring(other, '2027-03-05'), 2);
+  assert.equal(C.merge(d, other).docs.length, 4);
+});

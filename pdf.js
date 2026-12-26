@@ -99,6 +99,8 @@
     p.text(R, 74, d.number || L.draft, { size: 12, right: true });
     p.text(R, 90, L.date + ': ' + Core.fdate(d.date), { size: 9, right: true });
     if (d.opDate && d.opDate !== d.date) p.text(R, 102, L.opDate + ': ' + Core.fdate(d.opDate), { size: 9, right: true });
+    if (d.kind === 'invoice' && d.status === 'paid') p.text(R, 134, L.stamp, { size: 20, bold: true, right: true });
+    if (d.kind === 'invoice' && d.dueDate) p.text(R, 114, L.due + ': ' + Core.fdate(d.dueDate), { size: 9, right: true });
     if (d.validUntil) p.text(R, 114, L.valid + ': ' + Core.fdate(d.validUntil), { size: 9, right: true });
     if (d.rectifies) p.text(R, 114, L.rectifies + ' ' + d.rectifies, { size: 9, right: true });
     y = Math.max(y, 120) + 12;
@@ -138,7 +140,7 @@
     if (t.irpf) row('IRPF -' + d.irpf + '%', eur(-t.irpf));
     y += 4; row(L.total, eur(t.total), true);
     const notes = [d.isp && L.isp, d.rectReason && L.reason + ': ' + d.rectReason,
-      d.kind !== 'quote' && iss.iban && L.pay + ': ' + iss.iban, d.notes].filter(Boolean);
+      d.kind === 'invoice' && iss.iban && L.pay + ': ' + iss.iban, d.kind === 'invoice' && d.status !== 'paid' && iss.payLink && L.payLink + ': ' + iss.payLink, d.notes].filter(Boolean);
     y += 8;
     for (const n of notes) for (const s of p.wrap(n, 9, R - M)) { need(12); p.text(M, y, s, { size: 9, gray: 0.25 }); y += 12; }
     if (d.signature) {
