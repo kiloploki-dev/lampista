@@ -17,12 +17,20 @@ Ajustos: nom, NIF, adreça, IBAN, preu per hora. Després, clients i feines.
 - Fes còpia de seguretat cada setmana (Ajustos) i guarda-la fora del mòbil. Va xifrada amb contrasenya: si l’oblides, no es pot recuperar.
 - A Ajustos pots posar un PIN (no xifra les dades guardades).
 - Sincronització amb Google Drive (cal posar l'ID de client a `config.js`). Sense això: fes una còpia en un aparell i tria «Combina» a l'altre.
-- Sincronitza un aparell nou ABANS d'emetre-hi factures: cada aparell rep la seva sèrie (F, FB…).
+- Per fer servir dos aparells: fes una còpia al primer i tria «Combina» al segon ABANS d'emetre-hi factures. Així cada aparell rep la seva sèrie (F, FB…) i no es repeteix cap número. «Substitueix-ho tot» és per canviar de mòbil: el nou continua la sèrie del vell.
 - **No compleix encara Veri\*factu** (obligatori el 6/10/2028 segons el RDL 43/2026).
 - La fiscalitat (IVA reduït, IRPF, subjecte passiu, textos legals) s'ha de confirmar amb la gestoria.
 
 ## Actualitzar
-Canvia els fitxers i puja `VERSION` a `sw.js`.
+1. Canvia els fitxers i executa `node tools/versio.js` (posa la versió a `sw.js`; sense això, els mòbils no reben el canvi).
+2. Passa les proves.
+3. Puja-ho a `main`: GitHub Pages ho publica tot sol en uns minuts. Qui té l'app oberta veu «Hi ha una versió nova → Actualitza».
+
+Per tornar enrere: `git revert` del canvi, `node tools/versio.js` i puja-ho.
 
 ## Proves
-`node --test test/core.test.js`
+- Càlculs i dades: `node --test test/core.test.js`
+- App sencera en un navegador: `node test/e2e.js` (cal Playwright)
+- Versió al dia: `node tools/versio.js --check`
+
+GitHub les passa soles a cada proposta de canvi (`.github/workflows/proves.yml`).

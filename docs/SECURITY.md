@@ -5,4 +5,7 @@
 - Els documents emesos no es poden editar ni esborrar des de l'app (no és un registre infalsificable: qui té l'aparell pot manipular les dades).
 - Còpies xifrades: PBKDF2-SHA256 (600.000 iteracions) + AES-GCM. Els CSV i PDF exportats NO van xifrats.
 - PIN opcional de 4 a 8 xifres, bloqueig en obrir i després de 5 minuts fora. Només tapa la pantalla: les dades d'IndexedDB no es xifren.
+- En desar una còpia restaurada es comprova l'estructura sencera; si res no quadra, no es canvia cap dada.
+- NIF i IBAN: es comprova la lletra o els dígits de control i s'avisa, sense bloquejar (hi ha clients estrangers).
+- El PIN, els CSV i els PDF no protegeixen les dades si algú té el mòbil desbloquejat: cal bloqueig de pantalla.
 - Les webs del mateix origen (kiloploki-dev.github.io) poden llegir les dades.

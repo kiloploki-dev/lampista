@@ -4,7 +4,7 @@ window.Drive = (() => {
   const clientId = () => location.protocol === 'file:' ? '' : window.CONFIG?.googleClientId || '';
   const token = () => { try { const t = JSON.parse(sessionStorage.getItem('gtoken')); return t && t.until > Date.now() ? t.value : null; } catch { return null; } };
   function signIn() {
-    const state = Math.random().toString(36).slice(2) + Date.now();
+    const state = crypto.randomUUID();
     sessionStorage.setItem('gstate', state);
     location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: clientId(), redirect_uri: location.origin + location.pathname.replace(/index\.html$/, ''),
       response_type: 'token', scope: 'https://www.googleapis.com/auth/drive.appdata', state }));

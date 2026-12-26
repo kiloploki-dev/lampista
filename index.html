@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#0a3147">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Clients, feines, pressupostos i factures per a instal·ladors. Les dades es queden a l'aparell.">
+<meta name="apple-mobile-web-app-title" content="AlberClima">
 <title>AlberClima</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/180.png">
@@ -12,8 +15,9 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="main"></main>
-<nav id="nav"></nav>
+<main id="main" tabindex="-1"></main>
+<noscript>Cal activar JavaScript. / Hay que activar JavaScript.</noscript>
+<nav id="nav" aria-label="Menú"></nav>
 <div id="toast" role="alert" hidden></div>
 <script src="config.js"></script>
 <script src="core.js"></script>
@@ -22,5 +26,6 @@
 <script src="store.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>
+<script src="pwa.js"></script>
 </body>
 </html>

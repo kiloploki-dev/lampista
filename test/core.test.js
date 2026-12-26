@@ -100,3 +100,60 @@ test('dades d’una versió anterior es completen sense perdre res', () => {
   assert.deepEqual([d.rev, d.clients.length, d.settings.name, d.settings.vat, d.settings.payDays, d.devices, d.deleted], [7, 1, 'Puig', 10, 15, [], {}]);
   assert.equal(C.upgrade(undefined), undefined);
 });
+test('preus amb punt de milers', () => {
+  assert.equal(C.cents('1.500'), 150000); assert.equal(C.cents('-1.500'), -150000); assert.equal(C.cents('0.500'), 50);
+  assert.equal(C.cents('1500'), 150000); assert.equal(C.cents('35.5'), 3550);
+  assert.equal(C.num('1.500'), 1.5); // les quantitats ja desades no canvien de valor
+});
+test('despesa sense IVA', () => {
+  assert.equal(C.netOf({ total: 12100, vat: 21 }), 10000); assert.equal(C.netOf({ total: 500, vat: '' }), 500); assert.equal(C.netOf({}), 0);
+});
+test('NIF, NIE, CIF i IBAN', () => {
+  for (const ok of ['12345678Z', '12.345.678-z', 'X1234567L', 'ES12345678Z', 'B58818501', 'A58818501', 'Q2826000H']) assert.ok(C.nifOk(ok), ok);
+  for (const ko of ['12345678A', '1234', '', 'B58818502', null]) assert.ok(!C.nifOk(ko), String(ko));
+  assert.ok(C.ibanOk('ES91 2100 0418 4502 0005 1332')); assert.ok(!C.ibanOk('ES9121000418450200051333')); assert.ok(!C.ibanOk(''));
+});
+test('les factures repetides no perden el dia 31', () => {
+  const d = db(); d.docs.push(inv({ id: 'f', number: 'F2027-0001', repeat: { every: 1, next: '2027-02-28', day: 31 } }));
+  C.recurring(d, '2027-03-01'); assert.equal(d.docs[0].repeat.next, '2027-03-31');
+});
+test('ordre dels aparells igual a tot arreu', () => {
+  const m = (a, b) => C.merge({ ...db(), devices: a }, { ...db(), devices: b }).devices;
+  assert.deepEqual(m([], ['x']), ['x']); assert.deepEqual(m(['x'], ['x', 'y']), ['x', 'y']); assert.deepEqual(m(['x', 'y'], ['x']), ['x', 'y']);
+  assert.deepEqual(m(['y'], ['x']), m(['x'], ['y']));
+  assert.deepEqual(m(['x', 'z'], ['x', 'y']), m(['x', 'y'], ['x', 'z']));
+});
+test('emetre: rectificar torna a obrir el pressupost i els anticips es vigilen', () => {
+  const d = db(), day = '2027-01-01', add = x => { d.docs.push(x); return x; };
+  const q = add(inv({ id: 'q', kind: 'quote' })); C.issue(q, d, day);
+  const adv = add(inv({ id: 'a', advanceOf: 'q' })), late = add(inv({ id: 'l', advanceOf: 'q' })), f = add(inv({ id: 'f', quoteId: 'q' }));
+  assert.equal(C.issue(adv, d, day), null);
+  assert.deepEqual(C.missingAdvances(f, d), [adv.number]);
+  f.lines.push({ desc: 'Deducció ' + adv.number, qty: '-1', price: 100, vat: 21 }); assert.deepEqual(C.missingAdvances(f, d), []);
+  assert.equal(C.issue(f, d, day), null); assert.equal(q.status, 'invoiced');
+  assert.equal(C.issue(late, d, day), 'advance'); assert.equal(late.number, undefined);
+  const r = add(inv({ id: 'r', kind: 'rect', rectifiesId: 'f' })); assert.equal(C.issue(r, d, day), null);
+  assert.equal(f.status, 'rectified'); assert.equal(q.status, 'accepted');
+});
+test('IVA desglossat per tipus al trimestre', () => {
+  const d = db(); const a = inv({ lines: [{ desc: 'a', qty: '1', price: 1000, vat: 21 }, { desc: 'b', qty: '1', price: 500, vat: 10 }] }); d.docs.push(a); C.issue(a, d, '2027-01-02');
+  assert.deepEqual(C.quarter(d, 2027, 1).rates, [{ rate: 21, base: 1000, tax: 210 }, { rate: 10, base: 500, tax: 50 }]);
+});
+test('còpies malmeses o manipulades es rebutgen senceres', () => {
+  const pack = f => { const d = db(); f(d); return JSON.stringify({ app: 'lampista', db: d, photos: {} }); };
+  for (const f of [d => d.docs.push(inv({ lines: [null] })), d => d.docs.push(inv({ kind: 'x' })), d => d.docs.push(inv({ number: 'F1' })), d => d.docs.push(inv({ payments: [{}] })),
+    d => d.jobs.push({ id: 'j', photos: [], lines: 'x' }), d => { d.settings = 'x'; }, d => d.clients.push({ id: 'c', name: 'repetit' })]) assert.throws(() => C.parseBackup(pack(f)), String(f));
+  const good = db(); good.docs.push(inv()); C.issue(good.docs[0], good, '2027-01-01'); good.jobs.push({ id: 'j', title: 'x', photos: [], lines: [] });
+  assert.equal(C.parseBackup(JSON.stringify({ app: 'lampista', db: good })).db.docs.length, 1);
+});
+test('l’enllaç de pagament surt al PDF', () => {
+  const d = inv({ date: '2027-01-01', issuer: { payLink: 'https://paga.example/1' } });
+  assert.match(Buffer.from(P.document(d, C.totals(d), { title: 'F', payLink: 'Enllac' }, C)).toString('latin1'), /Enllac: https:\/\/paga/);
+});
+test('textos: totes les claus existeixen en català i castellà', () => {
+  const fs = require('fs'), path = require('path'), read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), w = {};
+  new Function('window', read('i18n.js'))(w);
+  for (const [k, v] of Object.entries(w.I18N)) assert.ok(v.length === 2 && v.every(x => typeof x === 'string' && x), k);
+  for (const [, k] of read('app.js').matchAll(/\bt\('(\w+)'\)/g)) assert.ok(w.I18N[k], 'falta ' + k);
+  for (const k of ['lines', 'client', 'company', 'clientdata', 'date', 'already', 'advance']) assert.ok(w.I18N['e_' + k], k);
+});

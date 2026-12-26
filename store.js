@@ -4,12 +4,23 @@ window.Store = (() => {
   const open = () => conn || (conn = new Promise((ok, ko) => {
     const r = indexedDB.open('lampista', 1);
     r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('photos'); };
-    r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
+    r.onsuccess = () => {
+      // iOS pot tancar la connexió amb l'app en segon pla: la propera operació n'obre una altra.
+      r.result.onclose = () => { conn = null; };
+      r.result.onversionchange = () => { r.result.close(); conn = null; };
+      ok(r.result);
+    };
+    r.onerror = () => { conn = null; ko(r.error); };
   }));
+  const start = async (stores, mode) => {
+    const opt = { durability: mode === 'readwrite' ? 'strict' : 'default' };
+    try { return (await open()).transaction(stores, mode, opt); }
+    catch (e) { if (e.name !== 'InvalidStateError') throw e; conn = null; return (await open()).transaction(stores, mode, opt); }
+  };
   const run = async (stores, mode, fn) => {
-    const c = await open();
+    const tx = await start(stores, mode);
     return new Promise((ok, ko) => {
-      const tx = c.transaction(stores, mode); let out;
+      let out;
       tx.oncomplete = () => ok(out); tx.onerror = tx.onabort = () => ko(tx.error || new Error('abort'));
       fn(tx, v => { out = v; });
     });
