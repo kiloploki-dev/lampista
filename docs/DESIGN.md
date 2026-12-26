@@ -10,4 +10,4 @@ Fons gris molt clar, targetes blanques, capçalera amb el degradat petroli. El f
 Modo fosc (per defecte) o clar, i set colors: granat (per defecte), blau petroli, blau, verd, morat, taronja i gris. El color canvia capçaleres, botons i gràfics; els avisos vermells no canvien.
 
 ## Logotip
-Gota meitat aigua i meitat coure amb un llamp. Arxius a `logo/` (SVG i PNG, fons clar i fosc).
+Nom: AlberClima. Gota d'aigua amb una flama (gas) a dins i un floc de neu (aire condicionat). Arxius a `logo/` (SVG i PNG, fons clar, fosc i versió en castellà). Els identificadors interns de dades i l'adreça web continuen sent `lampista` per no perdre dades.

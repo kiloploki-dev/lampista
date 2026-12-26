@@ -1,2 +1,2 @@
-{"name":"Lampista","short_name":"Lampista","lang":"ca","start_url":"./index.html","scope":"./","display":"standalone","background_color":"#0a3147","theme_color":"#0a3147",
+{"name":"AlberClima","short_name":"AlberClima","lang":"ca","start_url":"./index.html","scope":"./","display":"standalone","background_color":"#0a3147","theme_color":"#0a3147",
 "icons":[{"src":"icons/192.png","sizes":"192x192","type":"image/png"},{"src":"icons/512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}

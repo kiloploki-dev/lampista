@@ -1,6 +1,6 @@
-# Lampista
+# AlberClima
 
-App instal·lable (PWA) per a un lampista autònom: clients, feines, albarans, fotos, pressupostos signats, factures, despeses, avisos de revisió i resum d'IVA. Català i castellà. Les dades només es guarden a cada aparell.
+App instal·lable (PWA) per a un autònom de lampisteria, gas i climatització: clients, feines, albarans, fotos, pressupostos signats, factures, despeses, avisos de revisió i resum d'IVA. Català i castellà. Les dades només es guarden a cada aparell.
 
 ## Posar-la en marxa
 1. Cal penjar aquesta carpeta en un allotjament web estàtic amb HTTPS (hi ha opcions gratuïtes). Les dades no hi van: només el programa.

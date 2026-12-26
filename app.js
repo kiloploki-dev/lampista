@@ -296,7 +296,7 @@ const remRow = r => h('div', { class: 'rem' }, row(r.title, C.fdate(r.date) + ' 
   }), btn(t('calendar'), () => {
     const esc = s => String(s).replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
     const d = r.date.replace(/-/g, '');
-    download('avis.ics', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//lampista//CA', 'BEGIN:VEVENT', 'UID:' + r.id + '@lampista', 'DTSTAMP:' + d + 'T000000Z', 'DTSTART;VALUE=DATE:' + d,
+    download('avis.ics', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//alberclima//CA', 'BEGIN:VEVENT', 'UID:' + r.id + '@lampista', 'DTSTAMP:' + d + 'T000000Z', 'DTSTART;VALUE=DATE:' + d,
       'SUMMARY:' + esc(r.title + ' - ' + cname(r.clientId)), 'BEGIN:VALARM', 'TRIGGER:-P7D', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(r.title), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'), 'text/calendar');
   })));
 
@@ -305,7 +305,7 @@ function exportBackup() {
     if (v.p1.length < 8) { toast(t('shortPass')); return false; }
     if (v.p1 !== v.p2) { toast(t('noMatch')); return false; }
     const photos = await Store.allPhotos();
-    download('copia-lampista-' + C.today() + '.json', await C.seal(JSON.stringify({ app: 'lampista', db, photos }), v.p1), 'application/json');
+    download('copia-alberclima-' + C.today() + '.json', await C.seal(JSON.stringify({ app: 'lampista', db, photos }), v.p1), 'application/json');
     db.settings.lastBackup = C.today(); if (await save()) render();
   });
   $('dialog h2').after(h('p', { class: 'hint' }, t('passHint')));
@@ -436,7 +436,7 @@ function lock() {
     if (await tryPin(input.value)) { locked = false; $('#nav').hidden = false; db = await Store.load(); render(); afterUnlock?.(); afterUnlock = null; }
     else { input.value = ''; input.focus(); }
     busy = false;
-  } }, icon('drop'), h('h1', {}, 'Lampista'), h('p', {}, t('enterPin')), input, h('button', { type: 'submit', class: 'primary' }, t('unlock'))));
+  } }, h('img', { src: ICON, alt: '', class: 'lockicon' }), h('h1', {}, 'AlberClima'), h('p', {}, t('enterPin')), input, h('button', { type: 'submit', class: 'primary' }, t('unlock'))));
   input.focus();
 }
 function setPin() {
@@ -488,7 +488,7 @@ const views = {
     return [h('div', { class: 'dash' },
         h('section', { class: 'hero' },
           h('small', {}, new Date().toLocaleDateString(db.settings.lang + '-ES', { weekday: 'long', day: 'numeric', month: 'long' })),
-          h('h1', {}, db.settings.name || 'Lampista'),
+          h('h1', {}, db.settings.name || 'AlberClima'),
           Drive.clientId() ? h('button', { type: 'button', class: 'syncbtn', onclick: syncNow }, t('syncNow')) : null,
           h('div', { class: 'heroRow' },
             h('div', {}, h('small', {}, t('unpaidInv')), h('div', { class: 'big' }, C.eur(due.reduce((s, d) => s + C.pending(d), 0))),
@@ -640,7 +640,7 @@ const views = {
         const rows = [['Tipus', 'Numero', 'Data', 'Nom', 'NIF', 'Concepte', 'Base', 'IVA', 'IRPF', 'Total', 'Pendent']];
         for (const d of db.docs) if (C.isSale(d) && d.number && inQ(d.date)) { const x = C.totals(d); rows.push(['Factura', d.number, C.fdate(d.date), d.client.name, d.client.nif, d.lines.map(l => l.desc).join(' / '), n(x.base), n(x.vat), n(x.irpf), n(x.total), n(d.status === 'rectified' || d.kind === 'rect' ? 0 : C.pending(d))]); }
         for (const e of db.expenses) if (inQ(e.date)) { const b = Math.round(e.total / (1 + e.vat / 100)); rows.push(['Despesa', '', C.fdate(e.date), e.supplier, '', e.concept, n(b), n(e.total - b), '', n(e.total)]); }
-        download(`lampista-${ui.year}-T${ui.qt}.csv`, C.csv(rows), 'text/csv;charset=utf-8');
+        download(`alberclima-${ui.year}-T${ui.qt}.csv`, C.csv(rows), 'text/csv;charset=utf-8');
       }, 'primary')];
   },
   more: () => [header(t('more')), list(['agenda', 'items', 'expenses', 'reminders', 'summary', 'settings'].map(k => row(t(k), '', '›', '#' + k, null, lead(icon(k)))))],
@@ -685,7 +685,7 @@ function render() {
   document.body.dataset.color = colorOf(db.settings);
   document.body.classList.toggle('home', !location.hash || location.hash === '#home');
   const top = ['home', 'clients', 'jobs', 'docs'].includes(view) ? view : 'more';
-  $('#nav').replaceChildren(h('div', { class: 'brand' }, h('img', { src: ICON, alt: '' }), 'Lampista'),
+  $('#nav').replaceChildren(h('div', { class: 'brand' }, h('img', { src: ICON, alt: '' }), 'AlberClima'),
     ...['home', 'clients', 'jobs', 'docs', 'more'].map(k => h('a', { href: '#' + k, class: top === k ? 'on' : null }, h('i', {}, icon(k)), t(k))));
   $('#main').replaceChildren(h('div', {}, views[view](id)));
 }

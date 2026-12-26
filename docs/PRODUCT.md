@@ -1,5 +1,5 @@
 # Producte
-Usuari: un lampista autònom a Catalunya, treballant des del mòbil (Android/iPhone) i un PC Windows.
+Usuari: l'Alberto, autònom de fontaneria, gas i aire condicionat a Catalunya, treballant des del mòbil (Android/iPhone) i un PC Windows.
 Abast: clients, feines amb albarà i fotos, catàleg, pressupostos amb signatura, factures i rectificatives, cobraments, despeses, avisos, resum trimestral, CSV, còpies.
 Decisions (26/12/2026): PWA sense dependències; dades només a l'aparell; català i castellà.
 Afegit (26/12/2026): sincronització amb Drive, cobraments parcials, anticips, logotip, comptador d'hores, agenda.

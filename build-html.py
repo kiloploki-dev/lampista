@@ -1,4 +1,4 @@
-# Genera lampista.html (un sol fitxer) a partir dels mòduls.
+# Genera alberclima.html (un sol fitxer) a partir dels mòduls.
 import base64, hashlib, pathlib, re
 r = lambda f: pathlib.Path(f).read_text(encoding='utf-8')
 js = '\n'.join(r(f) for f in ['config.js', 'core.js', 'pdf.js', 'i18n.js', 'store.js', 'sync.js', 'app.js'])
@@ -14,4 +14,4 @@ html = re.sub(r'<link rel="(manifest|apple-touch-icon)"[^>]*>\n', '', html)
 html = html.replace('href="icons/192.png"', f'href="{icon}"')
 html = html.replace('<link rel="stylesheet" href="style.css">', '<style>\n' + r('style.css') + '</style>')
 html = re.sub(r'(<script src="[^"]+"></script>\n)+', lambda m: '<script>' + js + '</script>\n', html)
-pathlib.Path('../lampista.html').write_text(html, encoding='utf-8', newline='\n')
+pathlib.Path('../alberclima.html').write_text(html, encoding='utf-8', newline='\n')
