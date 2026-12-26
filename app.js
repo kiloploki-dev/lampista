@@ -487,8 +487,9 @@ const views = {
     const stat = (href, value, label, cls) => h('a', { href, class: cls || null }, h('b', {}, value), h('span', {}, label));
     return [h('div', { class: 'dash' },
         h('section', { class: 'hero' },
-          h('small', {}, new Date().toLocaleDateString(db.settings.lang + '-ES', { weekday: 'long', day: 'numeric', month: 'long' })),
-          h('h1', {}, db.settings.name || 'AlberClima'),
+          h('div', { class: 'herotop' }, h('img', { src: ICON, alt: '' }),
+            h('div', {}, h('small', {}, new Date().toLocaleDateString(db.settings.lang + '-ES', { weekday: 'long', day: 'numeric', month: 'long' })),
+              h('h1', {}, db.settings.name || 'AlberClima'))),
           Drive.clientId() ? h('button', { type: 'button', class: 'syncbtn', onclick: syncNow }, t('syncNow')) : null,
           h('div', { class: 'heroRow' },
             h('div', {}, h('small', {}, t('unpaidInv')), h('div', { class: 'big' }, C.eur(due.reduce((s, d) => s + C.pending(d), 0))),

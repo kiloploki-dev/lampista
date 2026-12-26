@@ -162,4 +162,6 @@ body.light{--brand:var(--a);--soft:color-mix(in srgb,var(--b) 14%,#fff);--c1:var
 .t-jobs{--g1:#ffb547;--g2:#e8590c}.t-quote{--g1:#8b7bff;--g2:#4c35d9}.t-invoice{--g1:#2fe0a5;--g2:#067a63}.t-person{--g1:#ff7ab0;--g2:#c2255c}
 @media (prefers-reduced-motion:reduce){.tile:hover i{transform:none}}
 .lockicon{width:88px;height:88px;border-radius:22px}
+.herotop{display:flex;align-items:center;gap:12px;margin-bottom:16px}.herotop img{width:56px;height:56px;border-radius:14px;flex:none;box-shadow:0 2px 10px #0005}.herotop h1{margin:2px 0 0;padding:0}
+@media (min-width:900px){.herotop img{display:none}}
 .brand img{width:34px;height:34px;border-radius:9px}
