@@ -51,6 +51,8 @@
   }
   // Retorna un codi d'error o null. Modifica el document només si tot és correcte.
   const isSale = d => d.kind === 'invoice' || d.kind === 'rect';
+  // Completa les dades desades per versions anteriors amb els camps nous.
+  const upgrade = db => db && Object.assign(db, { ...empty(), ...db, settings: { ...empty().settings, ...db.settings } });
   function issue(doc, db, date, letter = '') {
     const s = db.settings;
     if (doc.number) return 'already';
@@ -234,6 +236,6 @@
     return { salt: b64(salt), hash: b64(await derive(pin, salt, ITER)), fails: 0, until: 0 };
   }
   const pinOk = async (pin, rec) => (await pinRecord(pin, unb64(rec.salt))).hash === rec.hash;
-  const api = { isSale, recurring, dueOf, state, paidSum, pending, advanceLines, stamp, merge, deviceLetter, duplicates, seal, unseal, isSealed, pinRecord, pinOk, num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
+  const api = { upgrade, isSale, recurring, dueOf, state, paidSum, pending, advanceLines, stamp, merge, deviceLetter, duplicates, seal, unseal, isSealed, pinRecord, pinOk, num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
   if (typeof module !== 'undefined') module.exports = api; else g.Core = api;
 })(globalThis);

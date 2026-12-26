@@ -94,3 +94,9 @@ test('albarà no compta com a venda i repetides no es dupliquen', () => {
   assert.equal(C.recurring(other, '2027-03-05'), 2);
   assert.equal(C.merge(d, other).docs.length, 4);
 });
+test('dades d’una versió anterior es completen sense perdre res', () => {
+  const old = { v: 1, rev: 7, clients: [{ id: 'c' }], jobs: [], docs: [], items: [], expenses: [], reminders: [], settings: { name: 'Puig', vat: 10 } };
+  const d = C.upgrade(old);
+  assert.deepEqual([d.rev, d.clients.length, d.settings.name, d.settings.vat, d.settings.payDays, d.devices, d.deleted], [7, 1, 'Puig', 10, 15, [], {}]);
+  assert.equal(C.upgrade(undefined), undefined);
+});

@@ -15,7 +15,7 @@ window.Store = (() => {
     });
   };
   return {
-    load: () => run(['kv'], 'readonly', (tx, set) => { tx.objectStore('kv').get('db').onsuccess = e => set(e.target.result); }),
+    load: () => run(['kv'], 'readonly', (tx, set) => { tx.objectStore('kv').get('db').onsuccess = e => set(window.Core.upgrade(e.target.result)); }),
     // Rebutja si una altra pestanya ha desat mentrestant.
     save: db => run(['kv'], 'readwrite', (tx, set) => {
       const s = tx.objectStore('kv');
