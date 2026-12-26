@@ -14,7 +14,8 @@ Per provar-la en un ordinador: `python3 -m http.server` dins la carpeta i obre `
 Ajustos: nom, NIF, adreça, IBAN, preu per hora. Després, clients i feines.
 
 ## Important
-- Fes còpia de seguretat cada setmana (Ajustos) i guarda-la fora del mòbil. El fitxer **no va xifrat**.
+- Fes còpia de seguretat cada setmana (Ajustos) i guarda-la fora del mòbil. Va xifrada amb contrasenya: si l’oblides, no es pot recuperar.
+- A Ajustos pots posar un PIN (no xifra les dades guardades).
 - Els aparells no se sincronitzen. Restaurar una còpia substitueix tot el que hi ha.
 - Emet les factures sempre des del mateix aparell, per no repetir números.
 - **No compleix encara Veri\*factu** (obligatori el 6/10/2028 segons el RDL 43/2026).

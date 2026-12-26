@@ -24,6 +24,9 @@ window.Store = (() => {
         s.put({ ...db, rev: db.rev + 1 }, 'db'); set(true);
       };
     }).then(ok => { if (ok) db.rev++; return ok; }),
+    // El PIN va a part: no entra a les còpies.
+    getPin: () => run(['kv'], 'readonly', (tx, set) => { tx.objectStore('kv').get('pin').onsuccess = e => set(e.target.result); }),
+    setPin: rec => run(['kv'], 'readwrite', tx => rec ? tx.objectStore('kv').put(rec, 'pin') : tx.objectStore('kv').delete('pin')),
     putPhoto: (id, data) => run(['photos'], 'readwrite', tx => tx.objectStore('photos').put(data, id)),
     getPhoto: id => run(['photos'], 'readonly', (tx, set) => { tx.objectStore('photos').get(id).onsuccess = e => set(e.target.result); }),
     delPhoto: id => run(['photos'], 'readwrite', tx => tx.objectStore('photos').delete(id)),

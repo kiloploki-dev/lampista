@@ -256,17 +256,77 @@ const remRow = r => h('div', { class: 'rem' }, row(r.title, C.fdate(r.date) + ' 
       'SUMMARY:' + esc(r.title + ' - ' + cname(r.clientId)), 'BEGIN:VALARM', 'TRIGGER:-P7D', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(r.title), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'), 'text/calendar');
   })));
 
-async function exportBackup() {
-  const photos = await Store.allPhotos();
-  download('copia-lampista-' + C.today() + '.json', JSON.stringify({ app: 'lampista', db, photos }), 'application/json');
-  db.settings.lastBackup = C.today(); if (await save()) render();
+function exportBackup() {
+  form(t('export'), [['p1', t('newPass'), 'password', { required: true }], ['p2', t('repeatPass'), 'password', { required: true }]], {}, async v => {
+    if (v.p1.length < 8) { toast(t('shortPass')); return false; }
+    if (v.p1 !== v.p2) { toast(t('noMatch')); return false; }
+    const photos = await Store.allPhotos();
+    download('copia-lampista-' + C.today() + '.json', await C.seal(JSON.stringify({ app: 'lampista', db, photos }), v.p1), 'application/json');
+    db.settings.lastBackup = C.today(); if (await save()) render();
+  });
+  $('dialog h2').after(h('p', { class: 'hint' }, t('passHint')));
 }
-async function importBackup(file) {
+async function restoreBackup(text) {
   let data;
-  try { data = C.parseBackup(await file.text()); } catch { return toast(t('badFile')); }
+  try { data = C.parseBackup(text); } catch { return toast(t('badFile')); }
   if (!confirm(t('confirmImport'))) return;
   await Store.restore(data.db, data.photos); db = await Store.load(); render(); toast(t('imported'));
 }
+async function importBackup(file) {
+  const text = await file.text();
+  if (!C.isSealed(text)) return restoreBackup(text);
+  form(t('import'), [['p', t('pass'), 'password', { required: true }]], {}, async v => {
+    let plain;
+    try { plain = await C.unseal(text, v.p); } catch { toast(t('badPass')); return false; }
+    await restoreBackup(plain);
+  });
+}
+
+// PIN: tapa l'app a la pantalla. No xifra les dades guardades.
+let pin = null, locked = false, hiddenAt = 0;
+const pinField = (k, label) => [k, label, 'password', { required: true }];
+const validPin = p => /^\d{4,8}$/.test(p);
+async function tryPin(value) {
+  pin = await Store.getPin();
+  if (!pin) return true;
+  const wait = Math.ceil((pin.until - Date.now()) / 1000);
+  if (wait > 0) { toast(t('wait') + ' ' + wait + ' s'); return false; }
+  const good = await C.pinOk(value, pin);
+  pin.fails = good ? 0 : pin.fails + 1;
+  pin.until = !good && pin.fails >= 5 ? Date.now() + 30000 : 0;
+  await Store.setPin(pin);
+  if (!good) toast(t('badPin'));
+  return good;
+}
+function lock() {
+  if (!pin) return;
+  locked = true;
+  document.querySelectorAll('dialog').forEach(d => d.remove());
+  const input = h('input', { type: 'password', name: 'pin', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'PIN', maxlength: '8' });
+  let busy = false;
+  $('#nav').replaceChildren(); $('#nav').hidden = true;
+  $('#main').replaceChildren(h('form', { class: 'hero lock', onsubmit: async e => {
+    e.preventDefault(); if (busy) return; busy = true;
+    if (await tryPin(input.value)) { locked = false; $('#nav').hidden = false; db = await Store.load(); render(); }
+    else { input.value = ''; input.focus(); }
+    busy = false;
+  } }, icon('drop'), h('h1', {}, 'Lampista'), h('p', {}, t('enterPin')), input, h('button', { type: 'submit', class: 'primary' }, t('unlock'))));
+  input.focus();
+}
+function setPin() {
+  const had = !!pin;
+  form(t(had ? 'changePin' : 'addPin'), [...(had ? [pinField('old', t('oldPin'))] : []), pinField('p1', t('newPin')), pinField('p2', t('repeatPin'))], {}, async v => {
+    if (had && !await tryPin(v.old)) return false;
+    if (!validPin(v.p1)) { toast(t('pinRule')); return false; }
+    if (v.p1 !== v.p2) { toast(t('noMatch')); return false; }
+    pin = await C.pinRecord(v.p1); await Store.setPin(pin); render(); toast(t('pinSaved'));
+  });
+  $('dialog h2').after(h('p', { class: 'hint' }, t('pinHint')));
+}
+const removePin = () => form(t('removePin'), [pinField('old', t('oldPin'))], {}, async v => {
+  if (!await tryPin(v.old)) return false;
+  pin = null; await Store.setPin(null); render();
+});
 
 const views = {
   home() {
@@ -418,12 +478,15 @@ const views = {
       h('label', {}, t('language'), h('select', { name: 'lang', onchange: e => { s.lang = e.target.value; save().then(render); } }, [['ca', 'Català'], ['es', 'Castellano']].map(([v, l]) => h('option', { value: v, selected: v === s.lang }, l)))),
       h('h2', {}, t('company')), field('name', t('name')), field('nif', t('nif')), field('address', t('address'), 'area'), field('phone', t('phone')), field('email', t('email')), field('iban', t('iban')), field('reg', t('reg')),
       h('h2', {}, t('docs')), field('rate', t('rate'), 'num'), field('vat', t('defVat'), 'num'), field('validity', t('validity'), 'num'), field('invPrefix', t('invPrefix')), field('quotePrefix', t('quotePrefix')), field('rectPrefix', t('rectPrefix')), field('terms', t('terms'), 'area'),
+      h('h2', {}, t('security')), h('p', { class: 'hint' }, t('pinHint')),
+      h('div', { class: 'actions' }, pin ? [btn(t('lockNow'), lock, 'primary'), btn(t('changePin'), setPin), btn(t('removePin'), removePin, 'danger')] : btn(t('addPin'), setPin, 'primary')),
       h('h2', {}, t('backup')), h('p', { class: 'hint' }, t('backupWarn') + ' ' + t('oneDevice')),
       h('div', { class: 'actions' }, btn(t('export'), exportBackup, 'primary'), fileButton(t('import'), importBackup, '.json,application/json'))];
   }
 };
 
 function render() {
+  if (locked) return;
   const [name, id] = location.hash.slice(1).split('/');
   const view = Object.hasOwn(views, name) ? name : 'home';
   document.documentElement.lang = db.settings.lang;
@@ -436,12 +499,18 @@ function render() {
 try {
   db = await Store.load();
   if (!db) { db = C.empty(); await Store.save(db); db = await Store.load(); }
+  pin = await Store.getPin();
 } catch (e) {
   $('#main').textContent = 'No es poden desar dades en aquest navegador (mode privat?). / No se pueden guardar datos en este navegador (¿modo privado?).';
   return;
 }
 addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach(d => d.remove()); render(); scrollTo(0, 0); });
-render();
+// Torna a demanar el PIN després de 5 minuts fora de l'app.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (hiddenAt && Date.now() - hiddenAt > 300000) { pin = await Store.getPin(); lock(); }
+});
+if (pin) lock(); else render();
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(console.error);
 })();

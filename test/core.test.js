@@ -49,3 +49,12 @@ test('PDF llarg amb accents i paraules enormes', () => {
   assert.ok(s.startsWith('%PDF') && s.endsWith('%%EOF'));
   assert.ok(+s.match(/\/Count (\d+)/)[1] > 3);
 });
+test('còpia xifrada i PIN', async () => {
+  const s = await C.seal('secret Núria €', 'contrasenya1');
+  assert.ok(C.isSealed(s) && !s.includes('secret') && !C.isSealed('{}') && !C.isSealed('x'));
+  assert.equal(await C.unseal(s, 'contrasenya1'), 'secret Núria €');
+  await assert.rejects(C.unseal(s, 'contrasenya2'));
+  const big = 'a'.repeat(3e6); assert.equal(await C.unseal(await C.seal(big, 'p'), 'p'), big);
+  const r = await C.pinRecord('1234');
+  assert.ok(await C.pinOk('1234', r) && !await C.pinOk('1235', r));
+});

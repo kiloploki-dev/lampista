@@ -109,6 +109,31 @@
     const photos = Object.entries(o.photos || {}).filter(([, v]) => typeof v === 'string' && v.startsWith('data:image/'));
     return { db, photos };
   }
-  const api = { num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
+  // Xifrat: PBKDF2-SHA256 + AES-GCM (Web Crypto).
+  const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const ITER = 600000;
+  async function derive(secret, salt, iter) {
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, k, 256));
+  }
+  const aes = async (pass, salt, iter, use) => crypto.subtle.importKey('raw', await derive(pass, salt, iter), 'AES-GCM', false, [use]);
+  async function seal(text, pass) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(pass, salt, ITER, 'encrypt'), new TextEncoder().encode(text));
+    return JSON.stringify({ app: 'lampista', enc: 1, iter: ITER, salt: b64(salt), iv: b64(iv), data: b64(new Uint8Array(data)) });
+  }
+  const isSealed = text => { try { const o = JSON.parse(text); return o?.app === 'lampista' && o.enc === 1; } catch { return false; } };
+  async function unseal(text, pass) {
+    const o = JSON.parse(text);
+    if (!(o.iter >= 1 && o.iter <= 5000000)) throw new Error('format');
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, await aes(pass, unb64(o.salt), o.iter, 'decrypt'), unb64(o.data));
+    return new TextDecoder().decode(plain);
+  }
+  async function pinRecord(pin, salt = crypto.getRandomValues(new Uint8Array(16))) {
+    return { salt: b64(salt), hash: b64(await derive(pin, salt, ITER)), fails: 0, until: 0 };
+  }
+  const pinOk = async (pin, rec) => (await pinRecord(pin, unb64(rec.salt))).hash === rec.hash;
+  const api = { seal, unseal, isSealed, pinRecord, pinOk, num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
   if (typeof module !== 'undefined') module.exports = api; else g.Core = api;
 })(globalThis);
