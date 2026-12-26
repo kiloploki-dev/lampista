@@ -3,6 +3,7 @@ import base64, hashlib, pathlib, re
 r = lambda f: pathlib.Path(f).read_text(encoding='utf-8')
 js = '\n'.join(r(f) for f in ['config.js', 'core.js', 'pdf.js', 'i18n.js', 'store.js', 'sync.js', 'app.js'])
 js = re.sub(r"\nif \('serviceWorker' in navigator.*", '', js)
+js = js.replace("const ICON = 'icons/192.png';", "const ICON = 'data:image/png;base64," + base64.b64encode(pathlib.Path('icons/192.png').read_bytes()).decode() + "';")
 assert '</script' not in js.lower()
 js = '\n' + js + '\n'
 h = base64.b64encode(hashlib.sha256(js.encode()).digest()).decode()

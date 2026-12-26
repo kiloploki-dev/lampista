@@ -161,3 +161,4 @@ body.light{--brand:var(--a);--soft:color-mix(in srgb,var(--b) 14%,#fff);--c1:var
 .tile svg .ink{fill:none;stroke:var(--g2);stroke-width:3.2;stroke-linecap:round}.tile svg .cut{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round}
 .t-jobs{--g1:#ffb547;--g2:#e8590c}.t-quote{--g1:#8b7bff;--g2:#4c35d9}.t-invoice{--g1:#2fe0a5;--g2:#067a63}.t-person{--g1:#ff7ab0;--g2:#c2255c}
 @media (prefers-reduced-motion:reduce){.tile:hover i{transform:none}}
+.brand img{width:34px;height:34px;border-radius:9px}

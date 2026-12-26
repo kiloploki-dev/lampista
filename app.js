@@ -21,6 +21,7 @@ function h(tag, attrs, ...kids) {
   return e;
 }
 // Icones pròpies (traç), sense fonts ni fitxers externs.
+const ICON = 'icons/192.png';
 const ICONS = {
   agenda: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4', home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', clients: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 010 7M18 15c2.500.6 4 2.6 4 6',
   jobs: 'M14.5 6.5a4.500 4.500 0 00-6 5.500L3 17.500 6.500 21l5.500-5.500a4.500 4.500 0 005.500-6L14.500 12 12 9.500z', docs: 'M6 2h9l4 4v16H6zM14 2v5h5M9 12h7M9 16h7',
@@ -684,7 +685,7 @@ function render() {
   document.body.dataset.color = colorOf(db.settings);
   document.body.classList.toggle('home', !location.hash || location.hash === '#home');
   const top = ['home', 'clients', 'jobs', 'docs'].includes(view) ? view : 'more';
-  $('#nav').replaceChildren(h('div', { class: 'brand' }, icon('drop'), 'Lampista'),
+  $('#nav').replaceChildren(h('div', { class: 'brand' }, h('img', { src: ICON, alt: '' }), 'Lampista'),
     ...['home', 'clients', 'jobs', 'docs', 'more'].map(k => h('a', { href: '#' + k, class: top === k ? 'on' : null }, h('i', {}, icon(k)), t(k))));
   $('#main').replaceChildren(h('div', {}, views[view](id)));
 }
