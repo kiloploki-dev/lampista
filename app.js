@@ -38,7 +38,20 @@ function icon(name) {
 const lead = (content, cls) => h('span', { class: 'lead ' + (cls || '') }, content);
 const initials = n => (String(n).match(/(?<![\p{L}\p{N}])\p{L}/gu) || ['?']).slice(-2).join('').toUpperCase();
 const dateLead = iso => iso ? lead([h('b', {}, iso.slice(8)), new Date(iso + 'T12:00').toLocaleDateString(db.settings.lang + '-ES', { month: 'short' }).replace(/^de |\.$/g, '')], 'date') : lead(icon('jobs'));
-const tile = (name, label, fn) => h('button', { type: 'button', class: 'tile', onclick: fn }, h('i', {}, icon(name)), label);
+// Icones dels accessos ràpids, a dos tons: cada capa és [classe, traç].
+const ART = {
+  jobs: [['soft', 'M29.5 7a11 11 0 00-10.3 14.8L7.6 33.4a4.6 4.6 0 006.5 6.5l11.6-11.6A11 11 0 0040 14.6l-6.6 6.6-6.1-1.5-1.5-6.1L32.4 7a11 11 0 00-2.9 0z'], ['dot', 'M10.9 34.4a2.2 2.2 0 100 4.4 2.2 2.2 0 000-4.4z'], ['shine', 'M38 30l1.6 4.4L44 36l-4.4 1.6L38 42l-1.6-4.4L32 36l4.4-1.6z']],
+  quote: [['soft', 'M13 5h15l11 11v23a4 4 0 01-4 4H13a4 4 0 01-4-4V9a4 4 0 014-4z'], ['fold', 'M28 5l11 11h-8a3 3 0 01-3-3z'], ['ink', 'M16 20h9M16 27h6'], ['dot', 'M33.5 24.2a3.4 3.4 0 014.8 4.8L27.6 39.7l-6.2 1.4 1.4-6.2z']],
+  invoice: [['soft', 'M13 5h22a4 4 0 014 4v34l-5-3.5-5 3.5-5-3.5-5 3.5-5-3.5-5 3.5V9a4 4 0 014-4z'], ['ink', 'M30 16.500a7.500 7.500 0 100 13M16 21h11M16 26h9'], ['ink', 'M16 34h16']],
+  person: [['soft', 'M20 7a8.500 8.500 0 110 17 8.500 8.500 0 010-17zM5 42c0-9 6.7-14 15-14s15 5 15 14z'], ['dot', 'M36 13a8.500 8.500 0 110 17 8.500 8.500 0 010-17z'], ['cut', 'M36 17.500v8M32 21.500h8']]
+};
+function art(name) {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 48 48'); svg.setAttribute('aria-hidden', 'true');
+  for (const [cls, d] of ART[name]) { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', cls); p.setAttribute('d', d); svg.append(p); }
+  return svg;
+}
+const tile = (name, label, fn) => h('button', { type: 'button', class: 'tile t-' + name, onclick: fn }, h('i', {}, art(name)), label);
 const btn = (label, fn, cls) => h('button', { type: 'button', class: cls, onclick: fn }, label);
 const go = hash => { if (location.hash === hash) render(); else location.hash = hash; };
 const byId = (list, id) => db[list].find(x => x.id === id);
