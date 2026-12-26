@@ -1,0 +1,51 @@
+const test = require('node:test'), assert = require('node:assert');
+const C = require('../core.js'), P = require('../pdf.js');
+const db = () => { const d = C.empty(); Object.assign(d.settings, { name: 'Jordi', nif: '1', address: 'x' });
+  d.clients.push({ id: 'c', name: 'A', nif: '2', address: 'y' }); return d; };
+const inv = (x = {}) => ({ id: Math.random() + '', kind: 'invoice', clientId: 'c', lines: [{ desc: 'a', qty: '1', price: 1000, vat: 21 }], ...x });
+test('números amb format local i brossa', () => {
+  assert.equal(C.cents('1.234,56'), 123456); assert.equal(C.cents('12.5'), 1250);
+  assert.equal(C.cents('1.234.567'), 123456700); assert.equal(C.cents('abc'), 0);
+  assert.equal(C.cents('1,005'), 101); assert.equal(C.eur(-5), '-0,05 €'); assert.equal(C.eur(123456789), '1.234.567,89 €');
+});
+test('IVA per tipus, descompte, IRPF, ISP, rectificació', () => {
+  const d = { irpf: 15, lines: [{ qty: '3', price: 333, vat: 21 }, { qty: '1', price: 10000, vat: 10, disc: 50 }] };
+  const t = C.totals(d);
+  assert.deepEqual([t.base, t.vat, t.irpf, t.total], [5999, 710, 900, 5809]);
+  assert.equal(C.totals({ ...d, isp: true, irpf: 0 }).total, 5999);
+  const neg = C.totals({ irpf: 15, lines: d.lines.map(l => ({ ...l, qty: '-' + l.qty })) });
+  assert.equal(neg.total, -t.total);
+});
+test('numeració, dates i validacions', () => {
+  const d = db();
+  const a = inv(); d.docs.push(a); assert.equal(C.issue(a, d, '2027-03-02'), null); assert.equal(a.number, 'F2027-0001');
+  assert.equal(C.issue(a, d, '2027-03-02'), 'already');
+  const b = inv(); d.docs.push(b); assert.equal(C.issue(b, d, '2027-03-01'), 'date'); assert.equal(b.number, undefined);
+  assert.equal(C.issue(b, d, '2028-01-01'), null); assert.equal(b.number, 'F2028-0001');
+  assert.equal(C.issue(inv({ lines: [] }), d, '2028-01-01'), 'lines');
+  assert.equal(C.issue(inv({ clientId: 'z' }), d, '2028-01-01'), 'client');
+  d.settings.nif = ''; assert.equal(C.issue(inv(), d, '2028-02-01'), 'company');
+  assert.equal(C.issue(inv({ kind: 'quote' }), d, '2028-02-01'), null);
+});
+test('dates límit', () => {
+  assert.equal(C.addMonths('2027-01-31', 1), '2027-02-28'); assert.equal(C.addDays('2027-12-31', 1), '2028-01-01');
+});
+test('trimestre amb despeses', () => {
+  const d = db(); const a = inv(); d.docs.push(a); C.issue(a, d, '2027-03-31');
+  d.expenses.push({ id: 'e', date: '2027-01-01', total: 605, vat: 21 });
+  const q = C.quarter(d, 2027, 1); assert.deepEqual([q.vat, q.exVat, q.vatDue, q.profit], [210, 105, 105, 500]);
+  assert.equal(C.quarter(d, 2027, 2).base, 0);
+});
+test('CSV i còpies', () => {
+  assert.match(C.csv([['=1+1', 'a;b', '-5,00']]), /'=1\+1;"a;b";-5,00/);
+  assert.throws(() => C.parseBackup('{}')); assert.throws(() => C.parseBackup('no'));
+  assert.throws(() => C.parseBackup(JSON.stringify({ app: 'lampista', db: { v: 1, clients: [null] } })));
+  const ok = C.parseBackup(JSON.stringify({ app: 'lampista', db: db(), photos: { p: 'javascript:1', q: 'data:image/jpeg;base64,AA' } }));
+  assert.equal(ok.db.clients.length, 1); assert.equal(ok.photos.length, 1);
+});
+test('PDF llarg amb accents i paraules enormes', () => {
+  const d = inv({ date: '2027-01-01', lines: Array.from({ length: 80 }, () => ({ desc: 'Instal·lació d’aixetes ' + 'x'.repeat(200), qty: '1', price: 100, vat: 21 })) });
+  const s = Buffer.from(P.document(d, C.totals(d), { title: 'Factura' }, C)).toString('latin1');
+  assert.ok(s.startsWith('%PDF') && s.endsWith('%%EOF'));
+  assert.ok(+s.match(/\/Count (\d+)/)[1] > 3);
+});

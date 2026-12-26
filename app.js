@@ -1,0 +1,447 @@
+(async () => {
+'use strict';
+const C = Core, $ = s => document.querySelector(s);
+let db, ui = { q: '', tab: 'invoice', year: new Date().getFullYear(), qt: Math.ceil((new Date().getMonth() + 1) / 3) };
+
+const t = k => (I18N[k] || [k, k])[db?.settings.lang === 'es' ? 1 : 0];
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// Sempre text, mai HTML: les dades de l'usuari no s'interpreten.
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  let value;
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'value' && tag !== 'option') { value = v; continue; }
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k in e && typeof v !== 'string') e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat(9).filter(x => x != null && x !== false));
+  if (value !== undefined) e.value = value;
+  return e;
+}
+// Icones pròpies (traç), sense fonts ni fitxers externs.
+const ICONS = {
+  home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', clients: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 010 7M18 15c2.500.6 4 2.6 4 6',
+  jobs: 'M14.5 6.5a4.500 4.500 0 00-6 5.500L3 17.500 6.500 21l5.500-5.500a4.500 4.500 0 005.500-6L14.500 12 12 9.500z', docs: 'M6 2h9l4 4v16H6zM14 2v5h5M9 12h7M9 16h7',
+  more: 'M4 6h16M4 12h16M4 18h16', quote: 'M6 2h9l4 4v16H6zM12.500 10v7M9 13.500h7', invoice: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  person: 'M10 11a4 4 0 100-8 4 4 0 000 8zM3 21c0-4 3-6 7-6 1.500 0 3 .3 4 1M18 14v6M15 17h6', items: 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10',
+  expenses: 'M3 6h16v14H3zM3 10h18v6H3M16 13h1', reminders: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4', summary: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
+  settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6', warn: 'M12 3l10 18H2zM12 10v4M12 17v.5', empty: 'M3 13l3-8h12l3 8v7H3zM3 13h5l1 3h6l1-3h5',
+  drop: 'M12 2C8 8 5 11.500 5 15a7 7 0 0014 0c0-3.500-3-7-7-13zM13 9l-3 6h4l-3 5'
+};
+function icon(name) {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); path.setAttribute('d', ICONS[name] || ICONS.docs);
+  svg.append(path); return svg;
+}
+const lead = (content, cls) => h('span', { class: 'lead ' + (cls || '') }, content);
+const initials = n => (String(n).match(/(?<![\p{L}\p{N}])\p{L}/gu) || ['?']).slice(-2).join('').toUpperCase();
+const dateLead = iso => iso ? lead([h('b', {}, iso.slice(8)), new Date(iso + 'T12:00').toLocaleDateString(db.settings.lang + '-ES', { month: 'short' }).replace(/^de |\.$/g, '')], 'date') : lead(icon('jobs'));
+const tile = (name, label, fn) => h('button', { type: 'button', class: 'tile', onclick: fn }, h('i', {}, icon(name)), label);
+const btn = (label, fn, cls) => h('button', { type: 'button', class: cls, onclick: fn }, label);
+const go = hash => { if (location.hash === hash) render(); else location.hash = hash; };
+const byId = (list, id) => db[list].find(x => x.id === id);
+const cname = id => byId('clients', id)?.name || '—';
+function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; clearTimeout(el.t); el.t = setTimeout(() => el.hidden = true, 5000); }
+
+async function save() {
+  try {
+    if (await Store.save(db)) return true;
+    db = await Store.load(); toast(t('stale'));
+  } catch (e) { console.error(e); db = (await Store.load().catch(() => null)) || db; toast(t('saveErr')); }
+  render(); return false;
+}
+
+// Formulari en diàleg. fields: [clau, etiqueta, tipus, opcions]
+function form(title, fields, values, onSave, onDelete) {
+  const dlg = h('dialog'), inputs = {};
+  const rows = fields.map(([k, label, type = 'text', opt = {}]) => {
+    let el;
+    if (type === 'select') el = h('select', {}, opt.options.map(([v, l]) => h('option', { value: v }, l)));
+    else if (type === 'area') el = h('textarea', { rows: '3' });
+    else el = h('input', { type: type === 'num' ? 'text' : type, inputmode: type === 'num' ? 'decimal' : null });
+    if (type !== 'checkbox') el.value = values[k] ?? ''; else el.checked = !!values[k];
+    el.required = !!opt.required; el.name = k; inputs[k] = [el, type];
+    return h('label', { class: type === 'checkbox' ? 'check' : null }, label, el);
+  });
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.append(h('form', { onsubmit: async e => {
+    e.preventDefault();
+    const out = {};
+    for (const [k, [el, type]] of Object.entries(inputs)) {
+      out[k] = type === 'checkbox' ? el.checked : el.value.trim();
+      if (type === 'num' && out[k] && Number.isNaN(C.num(out[k]))) return toast(t('badNum'));
+      if (el.required && !out[k]) return toast(t('req'));
+    }
+    if (await onSave(out) !== false) close();
+  } }, h('h2', {}, title), rows, h('div', { class: 'actions' },
+    h('button', { type: 'submit', class: 'primary' }, t('save')), btn(t('cancel'), close),
+    onDelete && btn(t('del'), async () => { if (confirm(t('confirmDel')) && await onDelete() !== false) close(); }, 'danger'))));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  document.body.append(dlg); dlg.showModal();
+}
+async function upsert(list, obj, patch) {
+  if (obj.id) Object.assign(byId(list, obj.id), patch); else db[list].push({ ...obj, ...patch, id: uid() });
+  const ok = await save(); if (ok) render(); return ok;
+}
+async function remove(list, id) { db[list] = db[list].filter(x => x.id !== id); const ok = await save(); if (ok) render(); return ok; }
+const clientOptions = () => [['', '—'], ...[...db.clients].sort((a, b) => a.name.localeCompare(b.name)).map(c => [c.id, c.name])];
+
+const editClient = (c = {}, after) => form(t('client'), [['name', t('name'), 'text', { required: true }], ['nif', t('nif')], ['address', t('address'), 'area'], ['phone', t('phone'), 'tel'], ['email', t('email'), 'email'], ['notes', t('notes'), 'area']], c,
+  async v => { const ok = await upsert('clients', c, v); if (ok && after) after(); return ok; },
+  c.id && (() => {
+    if (db.jobs.some(j => j.clientId === c.id) || db.docs.some(d => d.clientId === c.id)) { toast(t('used')); return false; }
+    db.reminders = db.reminders.filter(r => r.clientId !== c.id);
+    location.hash = '#clients'; return remove('clients', c.id);
+  }));
+const jobStates = () => ['pending', 'doing', 'done'].map(s => [s, t(s)]);
+const editJob = (j = { date: C.today(), status: 'pending', lines: [], photos: [] }) => form(t('job'),
+  [['title', t('title'), 'text', { required: true }], ['clientId', t('client'), 'select', { options: clientOptions(), required: true }], ['date', t('date'), 'date'], ['time', t('time'), 'time'], ['address', t('address')], ['status', t('status'), 'select', { options: jobStates() }], ['notes', t('notes'), 'area']], j,
+  async v => { const id = j.id || uid(); if (j.id) Object.assign(byId('jobs', id), v); else db.jobs.push({ ...j, ...v, id });
+    const ok = await save(); if (ok) go('#jobs/' + id); return ok; },
+  j.id && (async () => {
+    const photos = j.photos, ok = await remove('jobs', j.id);
+    if (ok) { for (const p of photos) await Store.delPhoto(p); go('#jobs'); }
+    return ok;
+  }));
+const editItem = (i = { vat: db.settings.vat, unit: 'u' }) => form(t('items'),
+  [['name', t('desc'), 'text', { required: true }], ['unit', t('unit')], ['price', t('price'), 'num', { required: true }], ['vat', t('vat'), 'num']],
+  { ...i, price: i.id ? String(i.price / 100).replace('.', ',') : '' },
+  v => upsert('items', i.id ? i : {}, { ...v, price: C.cents(v.price), vat: C.num(v.vat) || 0 }), i.id && (() => remove('items', i.id)));
+const editReminder = (r = { date: C.addMonths(C.today(), 12), every: '12' }) => form(t('reminders'),
+  [['title', t('title'), 'text', { required: true }], ['clientId', t('client'), 'select', { options: clientOptions() }], ['date', t('date'), 'date', { required: true }], ['every', t('repeat'), 'num'], ['notes', t('notes'), 'area']], r,
+  v => upsert('reminders', r.id ? r : {}, v), r.id && (() => remove('reminders', r.id)));
+
+// Fotos: es redueixen abans de desar.
+function shrink(file) {
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = h('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.75));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('image')); };
+    img.src = url;
+  });
+}
+const fileButton = (label, fn, accept = 'image/*') => h('label', { class: 'button' }, label,
+  h('input', { type: 'file', accept, hidden: true, onchange: async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (f) try { await fn(f); } catch (err) { console.error(err); toast(t('saveErr')); }
+  } }));
+function photoView(id, onDelete) {
+  const img = h('img', { alt: '' });
+  Store.getPhoto(id).then(d => { if (d) img.src = d; });
+  return h('figure', {}, img, onDelete && btn('✕', onDelete, 'danger'));
+}
+const editExpense = (e = { date: C.today(), vat: 21 }) => {
+  form(t('expenses'), [['date', t('date'), 'date', { required: true }], ['supplier', t('supplier')], ['concept', t('concept'), 'text', { required: true }], ['total', t('totalVat'), 'num', { required: true }], ['vat', t('vat'), 'num']],
+    { ...e, total: e.id ? String(e.total / 100).replace('.', ',') : '' },
+    v => upsert('expenses', e.id ? e : {}, { ...v, total: C.cents(v.total), vat: C.num(v.vat) || 0 }),
+    e.id && (async () => { const ok = await remove('expenses', e.id); if (ok && e.photo) await Store.delPhoto(e.photo); return ok; }));
+  if (e.id) $('dialog form .actions').before(h('div', {}, e.photo && photoView(e.photo),
+    fileButton(t('receipt'), async f => {
+      const id = uid(); await Store.putPhoto(id, await shrink(f));
+      const old = e.photo; byId('expenses', e.id).photo = id;
+      if (await save()) { if (old) await Store.delPhoto(old); $('dialog').remove(); editExpense(byId('expenses', e.id)); }
+    })));
+};
+
+// Editor de línies (albarà i documents).
+function linesEditor(owner, locked, onChange) {
+  const box = h('div', { class: 'lines' });
+  const sum = h('div', { class: 'totals' });
+  const paint = () => {
+    const tt = C.totals(owner);
+    sum.replaceChildren(...[[t('base'), tt.base], ...tt.vats.map(v => ['IVA ' + v.rate + '%', v.tax]), ...(tt.irpf ? [['IRPF', -tt.irpf]] : []), [t('total'), tt.total]]
+      .map(([l, v]) => h('div', {}, h('span', {}, l), h('b', {}, C.eur(v)))));
+  };
+  const commit = async () => { paint(); if (await save()) onChange?.(); };
+  const field = (l, key, label, num) => h('label', { class: 'f-' + key }, label,
+    h(key === 'desc' ? 'textarea' : 'input', { rows: key === 'desc' ? '2' : null, name: key, disabled: locked, inputmode: num ? 'decimal' : null,
+      value: key === 'price' ? String((l.price || 0) / 100).replace('.', ',') : String(l[key] ?? ''),
+      onchange: e => {
+        const v = e.target.value.trim();
+        if (num && v && Number.isNaN(C.num(v))) { toast(t('badNum')); e.target.value = key === 'price' ? (l.price || 0) / 100 : l[key] ?? ''; return; }
+        l[key] = key === 'price' ? C.cents(v) : key === 'vat' ? C.num(v) || 0 : v;
+        commit();
+      } }));
+  const draw = () => {
+    box.replaceChildren(...owner.lines.map((l, i) => h('div', { class: 'line' },
+      field(l, 'desc', t('desc')), field(l, 'qty', t('qty'), true), field(l, 'price', t('price'), true), field(l, 'vat', t('vat'), true), field(l, 'disc', t('disc'), true),
+      !locked && btn('✕', () => { owner.lines.splice(i, 1); draw(); commit(); }, 'danger'))));
+    paint();
+  };
+  const add = l => { owner.lines.push(l); draw(); commit(); };
+  draw();
+  return h('div', {}, box, !locked && h('div', { class: 'actions' },
+    btn('+ ' + t('addLine'), () => add({ desc: '', qty: '1', price: 0, vat: db.settings.vat })),
+    btn('+ ' + t('labour'), () => add({ desc: t('labour'), qty: '1', price: db.settings.rate, vat: db.settings.vat })),
+    db.items.length > 0 && h('select', { 'aria-label': t('fromList'), onchange: e => {
+      const i = byId('items', e.target.value); e.target.value = '';
+      if (i) add({ desc: i.name, qty: '1', price: i.price, vat: i.vat });
+    } }, h('option', { value: '' }, t('fromList')), db.items.map(i => h('option', { value: i.id }, i.name + ' · ' + C.eur(i.price))))), sum);
+}
+
+function signaturePad(done) {
+  const dlg = h('dialog'), cv = h('canvas', { width: '600', height: '260', class: 'pad' });
+  const x = cv.getContext('2d');
+  const wipe = () => { x.fillStyle = '#fff'; x.fillRect(0, 0, 600, 260); dirty = false; };
+  let down = false, dirty = false; x.lineWidth = 3; x.lineCap = 'round';
+  const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 600 / r.width, (e.clientY - r.top) * 260 / r.height]; };
+  cv.onpointerdown = e => { down = true; cv.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...pos(e)); };
+  cv.onpointermove = e => { if (down) { x.lineTo(...pos(e)); x.stroke(); dirty = true; } };
+  cv.onpointerup = cv.onpointercancel = () => down = false;
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.append(h('h2', {}, t('sign')), cv, h('div', { class: 'actions' },
+    btn(t('save'), () => { if (!dirty) return; done({ data: cv.toDataURL('image/jpeg', 0.8), w: 600, h: 260 }); close(); }, 'primary'),
+    btn(t('clear'), wipe), btn(t('cancel'), close)));
+  document.body.append(dlg); dlg.showModal(); wipe();
+}
+
+function download(name, data, type) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([data], { type })), download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+function pdfOf(d) {
+  const s = db.settings;
+  const view = d.number ? d : { ...d, date: d.date || C.today(), issuer: s, client: byId('clients', d.clientId) || {} };
+  const L = { title: t(d.kind).toUpperCase(), draft: t('draft').toUpperCase(), date: t('date'), opDate: t('opDate'), valid: t('validUntil'), rectifies: '', client: t('client').toUpperCase(), desc: t('desc'), qty: t('qty'), price: t('price').replace(' €', ''), vat: 'IVA', amount: t('total'), disc: t('disc'), base: t('base'), total: t('total').toUpperCase(), isp: t('isp'), reason: t('reason'), pay: t('iban'), accept: t('sign') };
+  if (d.kind === 'rect') L.rectifies = 'Rectifica la factura';
+  const bytes = Pdf.document(view, C.totals(view), L, C);
+  return new File([bytes], (d.number || t('draft')) + '.pdf', { type: 'application/pdf' });
+}
+const sharePdf = async d => {
+  const f = pdfOf(d);
+  if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== 'AbortError') download(f.name, f, f.type); } }
+  else download(f.name, f, f.type);
+};
+
+const newDoc = (kind, extra = {}) => ({ id: uid(), kind, clientId: '', date: C.today(), lines: [], notes: db.settings.terms, status: 'draft', irpf: '', isp: false,
+  ...(kind === 'quote' ? { validUntil: C.addDays(C.today(), +db.settings.validity || 30) } : {}), ...extra });
+const copyLines = (lines, sign = 1) => lines.map(l => ({ ...l, qty: sign < 0 ? String(-C.num(l.qty)) : l.qty }));
+async function addDoc(d) { db.docs.push(d); if (await save()) go('#docs/' + d.id); }
+
+const badge = s => h('span', { class: 'badge ' + s }, t(['pending', 'doing', 'done', 'draft'].includes(s) ? s : 's_' + s));
+const row = (title, sub, right, href, fn, pre) => h(href ? 'a' : 'button', { class: 'row', href, type: href ? null : 'button', onclick: fn },
+  pre, h('span', { class: 'txt' }, h('b', {}, title), h('small', {}, sub)), h('span', { class: 'end' }, right));
+const list = rows => rows.length ? h('div', { class: 'list' }, rows) : h('p', { class: 'empty' }, icon('empty'), t('none'));
+const header = (title, ...actions) => h('header', {}, h('h1', {}, title), h('div', { class: 'actions' }, actions));
+const contact = c => c && h('div', { class: 'actions' },
+  c.phone && h('a', { class: 'button', href: 'tel:' + c.phone.replace(/[^\d+]/g, '') }, t('call')),
+  c.phone && h('a', { class: 'button', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + c.phone.replace(/\D/g, '').replace(/^00/, '').replace(/^([6789]\d{8})$/, '34$1') }, 'WhatsApp'),
+  c.address && mapLink(c.address));
+const mapLink = a => h('a', { class: 'button', target: '_blank', rel: 'noopener', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a) }, t('map'));
+function searchList(items, text, toRow) {
+  const out = h('div');
+  const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const paint = q => out.replaceChildren(list(items.filter(i => norm(text(i)).includes(norm(q))).map(toRow)));
+  paint('');
+  return [h('input', { type: 'search', placeholder: t('search'), oninput: e => paint(e.target.value) }), out];
+}
+const jobRow = j => row(j.title, [C.fdate(j.date), j.time, cname(j.clientId)].filter(Boolean).join(' · '), badge(j.status), '#jobs/' + j.id, null, dateLead(j.date));
+const docRow = d => row(d.number || t('draft'), [C.fdate(d.date), d.client?.name || cname(d.clientId)].join(' · '), [C.eur(C.totals(d).total), badge(d.status)], '#docs/' + d.id, null, lead(icon(d.kind === 'quote' ? 'quote' : 'invoice')));
+const remRow = r => h('div', { class: 'rem' }, row(r.title, C.fdate(r.date) + ' · ' + cname(r.clientId), r.date <= C.today() ? h('span', { class: 'badge due' }, '!') : '', null, () => editReminder(r), lead(icon('reminders'))),
+  h('div', { class: 'actions' }, btn(t('doneRem'), () => {
+    const every = Math.round(C.num(r.every));
+    if (every > 0) { do r.date = C.addMonths(r.date, every); while (r.date <= C.today()); save().then(render); }
+    else if (confirm(t('confirmDel'))) remove('reminders', r.id);
+  }), btn(t('calendar'), () => {
+    const esc = s => String(s).replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
+    const d = r.date.replace(/-/g, '');
+    download('avis.ics', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//lampista//CA', 'BEGIN:VEVENT', 'UID:' + r.id + '@lampista', 'DTSTAMP:' + d + 'T000000Z', 'DTSTART;VALUE=DATE:' + d,
+      'SUMMARY:' + esc(r.title + ' - ' + cname(r.clientId)), 'BEGIN:VALARM', 'TRIGGER:-P7D', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(r.title), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'), 'text/calendar');
+  })));
+
+async function exportBackup() {
+  const photos = await Store.allPhotos();
+  download('copia-lampista-' + C.today() + '.json', JSON.stringify({ app: 'lampista', db, photos }), 'application/json');
+  db.settings.lastBackup = C.today(); if (await save()) render();
+}
+async function importBackup(file) {
+  let data;
+  try { data = C.parseBackup(await file.text()); } catch { return toast(t('badFile')); }
+  if (!confirm(t('confirmImport'))) return;
+  await Store.restore(data.db, data.photos); db = await Store.load(); render(); toast(t('imported'));
+}
+
+const views = {
+  home() {
+    const today = C.today(), active = db.jobs.filter(j => j.status !== 'done').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    const late = active.filter(j => j.date && j.date < today), next = active.filter(j => !j.date || j.date >= today).slice(0, 8);
+    const due = db.docs.filter(d => d.kind === 'invoice' && d.status === 'due');
+    const rem = db.reminders.filter(r => r.date <= C.addDays(today, 30)).sort((a, b) => a.date.localeCompare(b.date));
+    const stale = (db.clients.length || db.docs.length) && (!db.settings.lastBackup || C.addDays(db.settings.lastBackup, 7) <= today);
+    // Facturat (base) dels últims sis mesos.
+    const months = [5, 4, 3, 2, 1, 0].map(i => {
+      const key = C.addMonths(today.slice(0, 8) + '01', -i).slice(0, 7);
+      return { key, sum: db.docs.filter(d => d.kind !== 'quote' && d.number && d.date.startsWith(key)).reduce((s, d) => s + C.totals(d).base, 0) };
+    });
+    const max = Math.max(1, ...months.map(m => m.sum));
+    const month = key => new Date(key + '-15T12:00').toLocaleDateString(db.settings.lang + '-ES', { month: 'short' }).replace(/^de |\.$/g, '');
+    const bar = m => { const i = h('i'); i.style.height = Math.max(0, m.sum / max * 75) + '%'; return h('div', { title: C.eur(m.sum) }, h('span', {}, m.sum ? Math.round(m.sum / 100) + '€' : ''), i, month(m.key)); };
+    return [h('section', { class: 'hero' },
+        h('small', {}, new Date().toLocaleDateString(db.settings.lang + '-ES', { weekday: 'long', day: 'numeric', month: 'long' })),
+        h('h1', {}, db.settings.name || 'Lampista'),
+        h('small', {}, t('unpaidInv')), h('div', { class: 'big' }, C.eur(due.reduce((s, d) => s + C.totals(d).total, 0))),
+        h('div', { class: 'stats' },
+          h('a', { href: '#jobs' }, h('b', {}, String(active.length)), h('span', {}, t('openJobs'))),
+          h('a', { href: '#summary' }, h('b', {}, C.eur(months[5].sum)), h('span', {}, t('monthSales'))))),
+      h('div', { class: 'quick' },
+        tile('jobs', t('job'), () => editJob()), tile('quote', t('quote'), () => addDoc(newDoc('quote'))),
+        tile('invoice', t('invoice'), () => addDoc(newDoc('invoice'))), tile('person', t('client'), () => editClient())),
+      stale ? h('div', { class: 'warn' }, icon('warn'), h('span', {}, t('backupWarn')), btn(t('export'), exportBackup)) : null,
+      !db.settings.nif ? h('a', { class: 'warn', href: '#settings' }, icon('settings'), h('span', {}, t('e_company'))) : null,
+      late.length ? [h('h2', {}, t('late')), list(late.map(jobRow))] : null,
+      h('h2', {}, t('today')), list(next.map(jobRow)),
+      months.some(m => m.sum) ? h('section', { class: 'card' }, h('h2', {}, t('sales6')), h('div', { class: 'chart' }, months.map(bar))) : null,
+      h('h2', {}, t('unpaidInv')), list(due.map(docRow)),
+      h('h2', {}, t('nextRem')), list(rem.map(remRow))];
+  },
+  clients(id) {
+    const c = id && byId('clients', id);
+    if (c) return [header(c.name, btn(t('edit'), () => editClient(c))), h('p', { class: 'pre' }, [c.nif, c.address, c.phone, c.email, c.notes].filter(Boolean).join('\n')), contact(c),
+      h('h2', {}, t('jobs')), list(db.jobs.filter(j => j.clientId === id).map(jobRow)),
+      h('h2', {}, t('docs')), list(db.docs.filter(d => d.clientId === id).map(docRow))];
+    return [header(t('clients'), btn('+ ' + t('new'), () => editClient(), 'primary')),
+      searchList([...db.clients].sort((a, b) => a.name.localeCompare(b.name)), c => [c.name, c.phone, c.address, c.nif].join(' '), c => row(c.name, c.address || '', c.phone || '', '#clients/' + c.id, null, lead(initials(c.name), 'person')))];
+  },
+  jobs(id) {
+    const j = id && byId('jobs', id);
+    if (!j) return [header(t('jobs'), btn('+ ' + t('new'), () => editJob(), 'primary')),
+      searchList([...db.jobs].sort((a, b) => b.date.localeCompare(a.date)), j => [j.title, cname(j.clientId), j.address, j.notes].join(' '), jobRow)];
+    const c = byId('clients', j.clientId);
+    return [header(j.title, btn(t('edit'), () => editJob(j))),
+      h('p', {}, badge(j.status), ' ', [C.fdate(j.date), j.time, cname(j.clientId), j.address].filter(Boolean).join(' · ')), h('p', { class: 'pre' }, j.notes || ''),
+      contact(c), j.address ? h('div', { class: 'actions' }, mapLink(j.address)) : null,
+      h('h2', {}, t('work')), linesEditor(j, false),
+      h('div', { class: 'actions' },
+        btn(t('toInvoice'), () => {
+          const prev = db.docs.find(x => x.jobId === j.id && x.kind === 'invoice' && x.status !== 'rectified');
+          if (prev) return go('#docs/' + prev.id);
+          addDoc(newDoc('invoice', { clientId: j.clientId, lines: copyLines(j.lines), opDate: j.date, jobId: j.id }));
+        }, 'primary'),
+        btn('+ ' + t('quote'), () => addDoc(newDoc('quote', { clientId: j.clientId, lines: copyLines(j.lines), jobId: j.id })))),
+      h('h2', {}, t('photos')), h('div', { class: 'photos' }, j.photos.map(p => photoView(p, async () => {
+        if (!confirm(t('confirmDel'))) return;
+        j.photos = j.photos.filter(x => x !== p); if (await save()) { await Store.delPhoto(p); render(); }
+      }))),
+      fileButton(t('addPhoto'), async f => { const pid = uid(); await Store.putPhoto(pid, await shrink(f)); byId('jobs', j.id).photos.push(pid); if (await save()) render(); else await Store.delPhoto(pid); })];
+  },
+  docs(id) {
+    const d = id && byId('docs', id);
+    if (!d) {
+      const quotes = ui.tab === 'quote';
+      return [header(t('docs'), btn('+ ' + t(ui.tab), () => addDoc(newDoc(ui.tab)), 'primary')),
+        h('div', { class: 'tabs' }, ['invoice', 'quote'].map(k => btn(t(k === 'quote' ? 'quotes' : 'invoices'), () => { ui.tab = k; render(); }, ui.tab === k ? 'on' : ''))),
+        searchList(db.docs.filter(d => (d.kind === 'quote') === quotes).reverse(), d => [d.number, d.client?.name || cname(d.clientId)].join(' '), docRow)];
+    }
+    const locked = !!d.number, set = (k, v) => { d[k] = v; save().then(ok => ok && render()); };
+    const input = (k, label, type) => h('label', {}, label, h('input', { type, name: k, value: d[k] || '', disabled: locked, inputmode: k === 'irpf' ? 'decimal' : null, onchange: e => set(k, e.target.value) }));
+    const actions = [btn(t('pdf'), () => { const f = pdfOf(d); download(f.name, f, f.type); }), btn(t('share'), () => sharePdf(d))];
+    if (!locked) actions.unshift(btn(t('issue'), async () => {
+      if (!confirm(t('confirmIssue'))) return;
+      const err = C.issue(d, db, C.today());
+      if (err) return toast(t('e_' + err));
+      if (d.rectifiesId) { const o = byId('docs', d.rectifiesId); if (o) o.status = 'rectified'; }
+      if (d.quoteId) { const q = byId('docs', d.quoteId); if (q) q.status = 'invoiced'; }
+      if (await save()) render();
+    }, 'primary'));
+    if (d.kind === 'quote' && locked && d.status !== 'invoiced') actions.push(
+      btn(t('accept'), () => set('status', 'accepted')), btn(t('reject'), () => set('status', 'rejected')),
+      btn(t('toInvoice'), () => {
+        const prev = db.docs.find(x => x.quoteId === d.id);
+        if (prev) return go('#docs/' + prev.id);
+        addDoc(newDoc('invoice', { clientId: d.clientId, lines: copyLines(d.lines), isp: d.isp, irpf: d.irpf, quoteId: d.id }));
+      }, 'primary'));
+    if (d.kind === 'invoice' && locked && d.status !== 'rectified') actions.push(
+      d.status === 'due' ? btn(t('paid'), () => set('status', 'paid'), 'primary') : btn(t('unpaid'), () => set('status', 'due')),
+      btn(t('rectify'), () => {
+        const prev = db.docs.find(x => x.rectifiesId === d.id);
+        if (prev) return go('#docs/' + prev.id);
+        form(t('rect'), [['reason', t('reason'), 'area', { required: true }]], {}, v => {
+          addDoc(newDoc('rect', { clientId: d.clientId, lines: copyLines(d.lines, -1), isp: d.isp, irpf: d.irpf, rectifies: d.number + ' (' + C.fdate(d.date) + ')', rectifiesId: d.id, rectReason: v.reason }));
+        });
+      }));
+    actions.push(btn(t('duplicate'), () => addDoc(newDoc(d.kind === 'rect' ? 'invoice' : d.kind, { clientId: d.clientId, lines: copyLines(d.lines, d.kind === 'rect' ? -1 : 1), isp: d.isp, irpf: d.irpf }))));
+    if (!locked) actions.push(btn(t('del'), async () => { if (confirm(t('confirmDel'))) { location.hash = '#docs'; await remove('docs', d.id); } }, 'danger'));
+    return [header(t(d.kind) + ' ' + (d.number || '· ' + t('draft'))), h('p', {}, badge(d.status), locked ? ' ' + C.fdate(d.date) + ' · ' + d.client.name : ''),
+      !locked ? h('div', { class: 'grid' }, h('label', {}, t('client'), h('select', { name: 'clientId', onchange: e => set('clientId', e.target.value) }, clientOptions().map(([v, l]) => h('option', { value: v, selected: v === d.clientId }, l)))),
+        btn('+ ' + t('client'), () => editClient({}, () => { d.clientId = db.clients.at(-1).id; save().then(render); })),
+        d.kind === 'quote' ? input('validUntil', t('validUntil'), 'date') : input('opDate', t('opDate'), 'date'),
+        input('irpf', t('irpf'), 'text'),
+        h('label', { class: 'check' }, t('isp'), h('input', { type: 'checkbox', checked: d.isp, onchange: e => set('isp', e.target.checked) }))) : null,
+      h('p', { class: 'hint' }, t('taxHint')),
+      linesEditor(d, locked),
+      h('label', {}, t('notes'), h('textarea', { rows: '3', value: d.notes || '', disabled: locked, onchange: e => set('notes', e.target.value) })),
+      d.signature ? h('p', {}, '✓ ' + t('signed') + ' ' + C.fdate(d.signedAt)) : null,
+      h('div', { class: 'actions' }, d.kind === 'quote' && locked && d.status !== 'invoiced' && !d.signature ? btn(t('sign'), () => signaturePad(sig => { d.signature = sig; d.signedAt = C.today(); save().then(render); })) : null, actions)];
+  },
+  items: () => [header(t('items'), btn('+ ' + t('new'), () => editItem(), 'primary')),
+    searchList([...db.items].sort((a, b) => a.name.localeCompare(b.name)), i => i.name, i => row(i.name, i.unit + ' · IVA ' + i.vat + '%', C.eur(i.price), null, () => editItem(i), lead(icon('items'))))],
+  expenses: () => [header(t('expenses'), btn('+ ' + t('new'), () => editExpense(), 'primary')),
+    searchList([...db.expenses].sort((a, b) => b.date.localeCompare(a.date)), e => e.concept + ' ' + (e.supplier || ''), e => row(e.concept, C.fdate(e.date) + ' · ' + (e.supplier || ''), [C.eur(e.total), e.photo ? ' 📎' : ''], null, () => editExpense(e), lead(icon('expenses'))))],
+  reminders: () => [header(t('reminders'), btn('+ ' + t('new'), () => editReminder(), 'primary')), list([...db.reminders].sort((a, b) => a.date.localeCompare(b.date)).map(remRow))],
+  summary() {
+    const q = C.quarter(db, ui.year, ui.qt);
+    const sel = (key, opts) => h('select', { 'aria-label': key, onchange: e => { ui[key] = +e.target.value; render(); } }, opts.map(([v, l]) => h('option', { value: v, selected: v === ui[key] }, l)));
+    const inQ = d => d && +d.slice(0, 4) === ui.year && Math.ceil(+d.slice(5, 7) / 3) === ui.qt;
+    const n = c => (c / 100).toFixed(2).replace('.', ',');
+    return [header(t('summary')), h('div', { class: 'actions' }, sel('year', [0, 1, 2, 3, 4, 5].map(i => { const y = new Date().getFullYear() - i; return [y, y]; })), sel('qt', [1, 2, 3, 4].map(i => [i, t('quarter') + ' ' + i]))),
+      h('div', { class: 'totals wide' }, [['sales', q.base], ['vatOut', q.vat], ['irpfW', q.irpf], ['spent', q.exBase], ['vatIn', q.exVat], ['vatDue', q.vatDue], ['profit', q.profit]].map(([k, v]) => h('div', {}, h('span', {}, t(k)), h('b', {}, C.eur(v))))),
+      h('p', { class: 'hint' }, t('estimate')),
+      btn(t('csv'), () => {
+        const rows = [['Tipus', 'Numero', 'Data', 'Nom', 'NIF', 'Concepte', 'Base', 'IVA', 'IRPF', 'Total']];
+        for (const d of db.docs) if (d.kind !== 'quote' && d.number && inQ(d.date)) { const x = C.totals(d); rows.push(['Factura', d.number, C.fdate(d.date), d.client.name, d.client.nif, d.lines.map(l => l.desc).join(' / '), n(x.base), n(x.vat), n(x.irpf), n(x.total)]); }
+        for (const e of db.expenses) if (inQ(e.date)) { const b = Math.round(e.total / (1 + e.vat / 100)); rows.push(['Despesa', '', C.fdate(e.date), e.supplier, '', e.concept, n(b), n(e.total - b), '', n(e.total)]); }
+        download(`lampista-${ui.year}-T${ui.qt}.csv`, C.csv(rows), 'text/csv;charset=utf-8');
+      }, 'primary')];
+  },
+  more: () => [header(t('more')), list(['items', 'expenses', 'reminders', 'summary', 'settings'].map(k => row(t(k), '', '›', '#' + k, null, lead(icon(k)))))],
+  settings() {
+    const s = db.settings;
+    const field = (k, label, type = 'text') => h('label', {}, label, h(type === 'area' ? 'textarea' : 'input', {
+      name: k, type: type === 'area' ? null : 'text', inputmode: type === 'num' ? 'decimal' : null,
+      value: k === 'rate' ? String(s.rate / 100).replace('.', ',') : String(s[k] ?? ''),
+      onchange: e => {
+        let v = e.target.value.trim();
+        if (type === 'num') { if (Number.isNaN(C.num(v))) return toast(t('badNum')); v = k === 'rate' ? C.cents(v) : C.num(v); }
+        if (k.endsWith('Prefix')) v = v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        s[k] = v;
+        if (new Set([s.invPrefix || 'F', s.quotePrefix || 'P', s.rectPrefix || 'R']).size < 3) { s.invPrefix = 'F'; s.quotePrefix = 'P'; s.rectPrefix = 'R'; }
+        save();
+      } }));
+    return [header(t('settings')),
+      h('label', {}, t('language'), h('select', { name: 'lang', onchange: e => { s.lang = e.target.value; save().then(render); } }, [['ca', 'Català'], ['es', 'Castellano']].map(([v, l]) => h('option', { value: v, selected: v === s.lang }, l)))),
+      h('h2', {}, t('company')), field('name', t('name')), field('nif', t('nif')), field('address', t('address'), 'area'), field('phone', t('phone')), field('email', t('email')), field('iban', t('iban')), field('reg', t('reg')),
+      h('h2', {}, t('docs')), field('rate', t('rate'), 'num'), field('vat', t('defVat'), 'num'), field('validity', t('validity'), 'num'), field('invPrefix', t('invPrefix')), field('quotePrefix', t('quotePrefix')), field('rectPrefix', t('rectPrefix')), field('terms', t('terms'), 'area'),
+      h('h2', {}, t('backup')), h('p', { class: 'hint' }, t('backupWarn') + ' ' + t('oneDevice')),
+      h('div', { class: 'actions' }, btn(t('export'), exportBackup, 'primary'), fileButton(t('import'), importBackup, '.json,application/json'))];
+  }
+};
+
+function render() {
+  const [name, id] = location.hash.slice(1).split('/');
+  const view = Object.hasOwn(views, name) ? name : 'home';
+  document.documentElement.lang = db.settings.lang;
+  const top = ['home', 'clients', 'jobs', 'docs'].includes(view) ? view : 'more';
+  $('#nav').replaceChildren(h('div', { class: 'brand' }, icon('drop'), 'Lampista'),
+    ...['home', 'clients', 'jobs', 'docs', 'more'].map(k => h('a', { href: '#' + k, class: top === k ? 'on' : null }, h('i', {}, icon(k)), t(k))));
+  $('#main').replaceChildren(h('div', {}, views[view](id)));
+}
+
+try {
+  db = await Store.load();
+  if (!db) { db = C.empty(); await Store.save(db); db = await Store.load(); }
+} catch (e) {
+  $('#main').textContent = 'No es poden desar dades en aquest navegador (mode privat?). / No se pueden guardar datos en este navegador (¿modo privado?).';
+  return;
+}
+addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach(d => d.remove()); render(); scrollTo(0, 0); });
+render();
+navigator.storage?.persist?.();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(console.error);
+})();
