@@ -50,7 +50,7 @@
     return head + String(max + 1).padStart(4, '0');
   }
   // Retorna un codi d'error o null. Modifica el document només si tot és correcte.
-  function issue(doc, db, date) {
+  function issue(doc, db, date, letter = '') {
     const s = db.settings;
     if (doc.number) return 'already';
     if (!doc.lines.length || doc.lines.some(l => !String(l.desc || '').trim() || Number.isNaN(num(l.qty)))) return 'lines';
@@ -62,9 +62,10 @@
       if (!client.nif || !client.address) return 'clientdata';
     }
     const prefix = doc.kind === 'quote' ? (s.quotePrefix || 'P') : doc.kind === 'rect' ? (s.rectPrefix || 'R') : (s.invPrefix || 'F');
+    const head = prefix + letter;
     const year = date.slice(0, 4);
-    if (invoice && db.docs.some(d => d.number && d.number.startsWith(prefix + year + '-') && d.date > date)) return 'date';
-    doc.number = nextNumber(db.docs, prefix, year);
+    if (invoice && db.docs.some(d => d.number && d.number.startsWith(head + year + '-') && d.date > date)) return 'date';
+    doc.number = nextNumber(db.docs, head, year);
     doc.date = date;
     doc.issuer = { name: s.name, nif: s.nif, address: s.address, phone: s.phone, email: s.email, iban: s.iban, reg: s.reg };
     doc.client = { name: client.name, nif: client.nif, address: client.address };
@@ -83,6 +84,81 @@
     }
     return { base, vat, irpf, exBase, exVat, vatDue: vat - exVat, profit: base - exBase };
   }
+  const paidSum = d => (d.payments || []).reduce((s, p) => s + p.amount, 0);
+  const pending = d => d.status === 'paid' ? 0 : totals(d).total - paidSum(d);
+  // Línies d'una factura d'anticip: un percentatge de la base de cada tipus d'IVA.
+  const advanceLines = (quote, pct, label) => totals(quote).vats.map(v => ({ desc: label, qty: '1', price: round(v.base * pct / 100), vat: v.rate }));
+  // --- Sincronització ---
+  const LISTS = ['clients', 'jobs', 'docs', 'items', 'expenses', 'reminders'];
+  const LOCAL = ['lastBackup'];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // Marca què ha canviat respecte de l'última versió desada i apunta el que s'ha esborrat.
+  function stamp(prev, next, now) {
+    if (!prev) return;
+    next.deleted = next.deleted || {}; next.settingsAt = next.settingsAt || {};
+    for (const k of LISTS) {
+      const old = new Map(prev[k].map(x => [x.id, x]));
+      for (const x of next[k]) {
+        const o = old.get(x.id); old.delete(x.id);
+        if (!o) { x.updated = now; continue; }
+        if (same(o, x)) continue;
+        x.updated = now;
+        for (const id of o.photos || []) if (!(x.photos || []).includes(id)) next.deleted[id] = now;
+        for (const p of o.payments || []) if (!(x.payments || []).some(q => q.id === p.id)) next.deleted[p.id] = now;
+        if (typeof o.photo === 'string' && o.photo !== x.photo) next.deleted[o.photo] = now;
+      }
+      for (const [id, o] of old) {
+        next.deleted[id] = now;
+        for (const p of [...(o.photos || []), ...(o.photo ? [o.photo] : [])]) next.deleted[p] = now;
+      }
+    }
+    for (const k of Object.keys(next.settings)) if (!LOCAL.includes(k) && !same(prev.settings[k], next.settings[k])) next.settingsAt[k] = now;
+  }
+  // Combina dues còpies: guanya el canvi més recent de cada element.
+  function merge(mine, theirs) {
+    const out = empty();
+    out.rev = mine.rev;
+    for (const src of [mine, theirs]) for (const [id, at] of Object.entries(src.deleted || {})) out.deleted[id] = Math.max(at, out.deleted[id] || 0);
+    const gone = id => id in out.deleted;
+    for (const k of LISTS) {
+      const map = new Map((mine[k] || []).map(x => [x.id, x]));
+      for (const b of theirs[k] || []) {
+        const a = map.get(b.id);
+        if (!a) { map.set(b.id, b); continue; }
+        // Un document emès sempre guanya a l'esborrany.
+        const win = !!a.number !== !!b.number ? (a.number ? a : b) : (b.updated || 0) > (a.updated || 0) ? b : a;
+        const m = { ...win };
+        if (k === 'jobs') m.photos = [...new Set([...(a.photos || []), ...(b.photos || [])])];
+        if (k === 'docs') {
+          const pays = new Map([...(a.payments || []), ...(b.payments || [])].map(p => [p.id, p]));
+          if (pays.size) m.payments = [...pays.values()];
+          if (!m.signature && (a.signature || b.signature)) { const s = a.signature ? a : b; m.signature = s.signature; m.signedAt = s.signedAt; }
+          if (a.status === 'rectified' || b.status === 'rectified') m.status = 'rectified';
+        }
+        map.set(b.id, m);
+      }
+      out[k] = [...map.values()].filter(x => !gone(x.id) || x.number).map(x => {
+        const c = { ...x };
+        if (c.photos) c.photos = c.photos.filter(p => !gone(p));
+        if (c.payments) {
+          c.payments = c.payments.filter(p => !gone(p.id));
+          if (c.kind === 'invoice' && c.status !== 'rectified') c.status = paidSum(c) >= totals(c).total ? 'paid' : 'due';
+        }
+        return c;
+      });
+    }
+    out.settings = { ...out.settings, ...mine.settings };
+    out.settingsAt = { ...(mine.settingsAt || {}) };
+    for (const [k, v] of Object.entries(theirs.settings || {})) {
+      const at = (theirs.settingsAt || {})[k] || 0;
+      if (!LOCAL.includes(k) && at > (out.settingsAt[k] || 0)) { out.settings[k] = v; out.settingsAt[k] = at; }
+    }
+    out.devices = [...new Set([...(mine.devices || []), ...(theirs.devices || [])])];
+    return out;
+  }
+  // Cada aparell té la seva lletra de sèrie per no repetir números: '', B, C…
+  const deviceLetter = (devices, id) => { const i = devices.indexOf(id); return i <= 0 ? '' : String.fromCharCode(65 + i); };
+  const duplicates = db => { const seen = new Set(), dup = new Set(); for (const d of db.docs) if (d.number) (seen.has(d.number) ? dup : seen).add(d.number); return [...dup]; };
   const csvCell = v => {
     let s = String(v ?? '');
     if (/^[=+\-@\t\r]/.test(s) && Number.isNaN(num(s))) s = "'" + s; // evita fórmules a Excel
@@ -90,7 +166,7 @@
   };
   const csv = rows => '\ufeff' + rows.map(r => r.map(csvCell).join(';')).join('\r\n');
   const empty = () => ({
-    v: 1, rev: 0, clients: [], jobs: [], docs: [], items: [], expenses: [], reminders: [],
+    v: 1, rev: 0, deleted: {}, devices: [], settingsAt: {}, clients: [], jobs: [], docs: [], items: [], expenses: [], reminders: [],
     settings: { lang: 'ca', name: '', nif: '', address: '', phone: '', email: '', iban: '', reg: '',
       invPrefix: 'F', quotePrefix: 'P', rectPrefix: 'R', vat: 21, rate: 3500, validity: 30,
       terms: '', lastBackup: '' }
@@ -106,6 +182,8 @@
     }
     if (db.docs.some(d => !Array.isArray(d.lines)) || db.jobs.some(j => !Array.isArray(j.photos))) throw new Error('format');
     Object.assign(db.settings, o.db.settings);
+    for (const k of ['deleted', 'settingsAt']) if (o.db[k] && typeof o.db[k] === 'object') db[k] = o.db[k];
+    if (Array.isArray(o.db.devices)) db.devices = o.db.devices;
     const photos = Object.entries(o.photos || {}).filter(([, v]) => typeof v === 'string' && v.startsWith('data:image/'));
     return { db, photos };
   }
@@ -134,6 +212,6 @@
     return { salt: b64(salt), hash: b64(await derive(pin, salt, ITER)), fails: 0, until: 0 };
   }
   const pinOk = async (pin, rec) => (await pinRecord(pin, unb64(rec.salt))).hash === rec.hash;
-  const api = { seal, unseal, isSealed, pinRecord, pinOk, num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
+  const api = { paidSum, pending, advanceLines, stamp, merge, deviceLetter, duplicates, seal, unseal, isSealed, pinRecord, pinOk, num, cents, eur, lineBase, totals, today, addDays, addMonths, fdate, nextNumber, issue, quarter, csv, empty, parseBackup };
   if (typeof module !== 'undefined') module.exports = api; else g.Core = api;
 })(globalThis);

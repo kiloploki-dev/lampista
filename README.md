@@ -16,8 +16,8 @@ Ajustos: nom, NIF, adreça, IBAN, preu per hora. Després, clients i feines.
 ## Important
 - Fes còpia de seguretat cada setmana (Ajustos) i guarda-la fora del mòbil. Va xifrada amb contrasenya: si l’oblides, no es pot recuperar.
 - A Ajustos pots posar un PIN (no xifra les dades guardades).
-- Els aparells no se sincronitzen. Restaurar una còpia substitueix tot el que hi ha.
-- Emet les factures sempre des del mateix aparell, per no repetir números.
+- Sincronització amb Google Drive (cal posar l'ID de client a `config.js`). Sense això: fes una còpia en un aparell i tria «Combina» a l'altre.
+- Sincronitza un aparell nou ABANS d'emetre-hi factures: cada aparell rep la seva sèrie (F, FB…).
 - **No compleix encara Veri\*factu** (obligatori el 6/10/2028 segons el RDL 43/2026).
 - La fiscalitat (IVA reduït, IRPF, subjecte passiu, textos legals) s'ha de confirmar amb la gestoria.
 

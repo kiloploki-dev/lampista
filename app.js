@@ -22,7 +22,7 @@ function h(tag, attrs, ...kids) {
 }
 // Icones pròpies (traç), sense fonts ni fitxers externs.
 const ICONS = {
-  home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', clients: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 010 7M18 15c2.500.6 4 2.6 4 6',
+  agenda: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4', home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', clients: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 010 7M18 15c2.500.6 4 2.6 4 6',
   jobs: 'M14.5 6.5a4.500 4.500 0 00-6 5.500L3 17.500 6.500 21l5.500-5.500a4.500 4.500 0 005.500-6L14.500 12 12 9.500z', docs: 'M6 2h9l4 4v16H6zM14 2v5h5M9 12h7M9 16h7',
   more: 'M4 6h16M4 12h16M4 18h16', quote: 'M6 2h9l4 4v16H6zM12.500 10v7M9 13.500h7', invoice: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   person: 'M10 11a4 4 0 100-8 4 4 0 000 8zM3 21c0-4 3-6 7-6 1.500 0 3 .3 4 1M18 14v6M15 17h6', items: 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10',
@@ -47,6 +47,7 @@ function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = 
 
 async function save() {
   try {
+    C.stamp(await Store.load(), db, Date.now());
     if (await Store.save(db)) return true;
     db = await Store.load(); toast(t('stale'));
   } catch (e) { console.error(e); db = (await Store.load().catch(() => null)) || db; toast(t('saveErr')); }
@@ -113,14 +114,21 @@ const editReminder = (r = { date: C.addMonths(C.today(), 12), every: '12' }) => 
   [['title', t('title'), 'text', { required: true }], ['clientId', t('client'), 'select', { options: clientOptions() }], ['date', t('date'), 'date', { required: true }], ['every', t('repeat'), 'num'], ['notes', t('notes'), 'area']], r,
   v => upsert('reminders', r.id ? r : {}, v), r.id && (() => remove('reminders', r.id)));
 
+async function setLogo(file) {
+  const src = await shrink(file, 500);
+  const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+  db.settings.logo = { data: src, w: img.width, h: img.height };
+  if (await save()) render();
+}
+
 // Fotos: es redueixen abans de desar.
-function shrink(file) {
+function shrink(file, size = 1400) {
   return new Promise((ok, ko) => {
     const url = URL.createObjectURL(file), img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = h('canvas');
+      const k = Math.min(1, size / Math.max(img.width, img.height)), c = h('canvas');
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.75));
     };
     img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('image')); };
@@ -211,7 +219,7 @@ function pdfOf(d) {
   const view = d.number ? d : { ...d, date: d.date || C.today(), issuer: s, client: byId('clients', d.clientId) || {} };
   const L = { title: t(d.kind).toUpperCase(), draft: t('draft').toUpperCase(), date: t('date'), opDate: t('opDate'), valid: t('validUntil'), rectifies: '', client: t('client').toUpperCase(), desc: t('desc'), qty: t('qty'), price: t('price').replace(' €', ''), vat: 'IVA', amount: t('total'), disc: t('disc'), base: t('base'), total: t('total').toUpperCase(), isp: t('isp'), reason: t('reason'), pay: t('iban'), accept: t('sign') };
   if (d.kind === 'rect') L.rectifies = 'Rectifica la factura';
-  const bytes = Pdf.document(view, C.totals(view), L, C);
+  const bytes = Pdf.document({ ...view, issuer: { ...view.issuer, logo: s.logo } }, C.totals(view), L, C);
   return new File([bytes], (d.number || t('draft')) + '.pdf', { type: 'application/pdf' });
 }
 const sharePdf = async d => {
@@ -269,8 +277,90 @@ function exportBackup() {
 async function restoreBackup(text) {
   let data;
   try { data = C.parseBackup(text); } catch { return toast(t('badFile')); }
-  if (!confirm(t('confirmImport'))) return;
-  await Store.restore(data.db, data.photos); db = await Store.load(); render(); toast(t('imported'));
+  const finish = async () => { db = await Store.load(); render(); toast(t('imported')); };
+  const dlg = h('dialog'), close = () => { dlg.close(); dlg.remove(); };
+  dlg.append(h('h2', {}, t('import')), h('p', { class: 'hint' }, t('mergeHint')), h('div', { class: 'actions' },
+    btn(t('mergeData'), async () => { close(); for (const [k, v] of data.photos) await Store.putPhoto(k, v); await applyMerge(data.db); await finish(); }, 'primary'),
+    btn(t('replaceData'), async () => { if (!confirm(t('confirmImport'))) return; close(); await Store.restore(data.db, data.photos); await finish(); }, 'danger'),
+    btn(t('cancel'), close)));
+  document.body.append(dlg); dlg.showModal();
+}
+async function applyMerge(other) {
+  const merged = C.merge(await Store.load(), other);
+  if (!await Store.save(merged)) throw new Error('stale');
+  db = await Store.load();
+  for (const id of Object.keys(db.deleted)) await Store.delPhoto(id);
+  const dup = C.duplicates(db);
+  if (dup.length) alert(t('dupWarn') + ' ' + dup.join(', '));
+}
+
+// Sincronització amb Google Drive: baixa, combina i puja.
+let device = '', syncing = false;
+async function syncNow() {
+  if (syncing) return;
+  if (!Drive.clientId()) return toast(t('noDrive'));
+  const pass = await Store.getLocal('syncPass');
+  if (!pass) return form(t('sync'), [['p1', t('newPass'), 'password', { required: true }], ['p2', t('repeatPass'), 'password', { required: true }]], {}, async v => {
+    if (v.p1.length < 8) { toast(t('shortPass')); return false; }
+    if (v.p1 !== v.p2) { toast(t('noMatch')); return false; }
+    await Store.setLocal('syncPass', v.p1); setTimeout(syncNow);
+  });
+  if (!navigator.onLine) return toast(t('offline'));
+  if (!Drive.token()) { await Store.setLocal('syncPending', true); return Drive.signIn(); }
+  syncing = true; toast(t('syncing'));
+  try {
+    const files = await Drive.list(), mainId = files.get('lampista.sync');
+    if (mainId) {
+      let remote;
+      try { remote = C.parseBackup(await C.unseal(await Drive.read(mainId), pass)).db; }
+      catch (e) { if (/drive|auth|fetch/i.test(e.message)) throw e; await Store.setLocal('syncPass', null); toast(t('badPass')); return; }
+      await applyMerge(remote);
+    }
+    if (!db.devices.includes(device)) { db.devices.push(device); if (!await save()) return; }
+    const wanted = [...db.jobs.flatMap(j => j.photos), ...db.expenses.map(e => e.photo).filter(Boolean)];
+    for (const id of wanted) {
+      const name = 'photo-' + id, local = await Store.getPhoto(id);
+      if (local && !files.has(name)) await Drive.write(name, await C.seal(local, pass));
+      else if (!local && files.has(name)) await Store.putPhoto(id, await C.unseal(await Drive.read(files.get(name)), pass));
+    }
+    for (const [name, id] of files) if (name.startsWith('photo-') && db.deleted[name.slice(6)]) await Drive.remove(id);
+    await Drive.write('lampista.sync', await C.seal(JSON.stringify({ app: 'lampista', db }), pass), mainId);
+    await Store.setLocal('lastSync', new Date().toLocaleString());
+    lastSync = await Store.getLocal('lastSync'); render(); toast(t('synced'));
+  } catch (e) {
+    console.error(e);
+    if (e.message === 'auth') { await Store.setLocal('syncPending', true); Drive.signIn(); }
+    else toast(t('syncErr'));
+  } finally { syncing = false; }
+}
+let lastSync = '';
+const letter = () => C.deviceLetter(db.devices, device);
+
+// Cobraments, anticips i comptador d'hores.
+const paymentForm = d => form(t('addPayment'), [['amount', t('amount'), 'num', { required: true }], ['date', t('date'), 'date', { required: true }], ['method', t('method'), 'select', { options: ['cash', 'bizum', 'transfer', 'card'].map(m => [m, t(m)]) }]],
+  { amount: (C.pending(d) / 100).toFixed(2).replace('.', ','), date: C.today(), method: 'transfer' }, async v => {
+    const amount = C.cents(v.amount);
+    if (amount <= 0 || amount > C.pending(d)) { toast(t('badNum')); return false; }
+    d.payments = [...(d.payments || []), { id: uid(), amount, date: v.date, method: v.method }];
+    if (C.pending(d) <= 0) d.status = 'paid';
+    if (await save()) render();
+  });
+const advanceForm = q => form(t('advance'), [['pct', t('advancePct'), 'num', { required: true }]], { pct: '30' }, v => {
+  const pct = C.num(v.pct);
+  if (!(pct > 0 && pct < 100)) { toast(t('badNum')); return false; }
+  addDoc(newDoc('invoice', { clientId: q.clientId, isp: q.isp, irpf: q.irpf, advanceOf: q.id, lines: C.advanceLines(q, pct, t('advanceLine') + ' ' + pct + '% · ' + q.number) }));
+});
+// La factura final descompta els anticips ja facturats.
+const finalLines = q => [...copyLines(q.lines), ...db.docs.filter(x => x.advanceOf === q.id && x.number && x.status !== 'rectified')
+  .flatMap(a => a.lines.map(l => ({ ...l, desc: t('deduct') + ' ' + a.number, qty: String(-C.num(l.qty)) })))];
+async function toggleTimer(j) {
+  if (!j.timer) j.timer = Date.now();
+  else {
+    const hours = Math.max(0.25, Math.ceil((Date.now() - j.timer) / 900000) / 4);
+    j.lines.push({ desc: t('labour'), qty: String(hours).replace('.', ','), price: db.settings.rate, vat: db.settings.vat });
+    delete j.timer; if (j.status === 'pending') j.status = 'doing';
+  }
+  if (await save()) render();
 }
 async function importBackup(file) {
   const text = await file.text();
@@ -283,7 +373,7 @@ async function importBackup(file) {
 }
 
 // PIN: tapa l'app a la pantalla. No xifra les dades guardades.
-let pin = null, locked = false, hiddenAt = 0;
+let pin = null, locked = false, hiddenAt = 0, afterUnlock = null;
 const pinField = (k, label) => [k, label, 'password', { required: true }];
 const validPin = p => /^\d{4,8}$/.test(p);
 async function tryPin(value) {
@@ -307,7 +397,7 @@ function lock() {
   $('#nav').replaceChildren(); $('#nav').hidden = true;
   $('#main').replaceChildren(h('form', { class: 'hero lock', onsubmit: async e => {
     e.preventDefault(); if (busy) return; busy = true;
-    if (await tryPin(input.value)) { locked = false; $('#nav').hidden = false; db = await Store.load(); render(); }
+    if (await tryPin(input.value)) { locked = false; $('#nav').hidden = false; db = await Store.load(); render(); afterUnlock?.(); afterUnlock = null; }
     else { input.value = ''; input.focus(); }
     busy = false;
   } }, icon('drop'), h('h1', {}, 'Lampista'), h('p', {}, t('enterPin')), input, h('button', { type: 'submit', class: 'primary' }, t('unlock'))));
@@ -346,7 +436,8 @@ const views = {
     return [h('section', { class: 'hero' },
         h('small', {}, new Date().toLocaleDateString(db.settings.lang + '-ES', { weekday: 'long', day: 'numeric', month: 'long' })),
         h('h1', {}, db.settings.name || 'Lampista'),
-        h('small', {}, t('unpaidInv')), h('div', { class: 'big' }, C.eur(due.reduce((s, d) => s + C.totals(d).total, 0))),
+        Drive.clientId() ? h('button', { type: 'button', class: 'syncbtn', onclick: syncNow }, t('syncNow')) : null,
+        h('small', {}, t('unpaidInv')), h('div', { class: 'big' }, C.eur(due.reduce((s, d) => s + C.pending(d), 0))),
         h('div', { class: 'stats' },
           h('a', { href: '#jobs' }, h('b', {}, String(active.length)), h('span', {}, t('openJobs'))),
           h('a', { href: '#summary' }, h('b', {}, C.eur(months[5].sum)), h('span', {}, t('monthSales'))))),
@@ -377,6 +468,7 @@ const views = {
     return [header(j.title, btn(t('edit'), () => editJob(j))),
       h('p', {}, badge(j.status), ' ', [C.fdate(j.date), j.time, cname(j.clientId), j.address].filter(Boolean).join(' · ')), h('p', { class: 'pre' }, j.notes || ''),
       contact(c), j.address ? h('div', { class: 'actions' }, mapLink(j.address)) : null,
+      h('div', { class: 'actions' }, btn(j.timer ? t('timerStop') + ' · ' + new Date(j.timer).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : t('timerStart'), () => toggleTimer(j), j.timer ? 'primary' : '')),
       h('h2', {}, t('work')), linesEditor(j, false),
       h('div', { class: 'actions' },
         btn(t('toInvoice'), () => {
@@ -404,7 +496,7 @@ const views = {
     const actions = [btn(t('pdf'), () => { const f = pdfOf(d); download(f.name, f, f.type); }), btn(t('share'), () => sharePdf(d))];
     if (!locked) actions.unshift(btn(t('issue'), async () => {
       if (!confirm(t('confirmIssue'))) return;
-      const err = C.issue(d, db, C.today());
+      const err = C.issue(d, db, C.today(), letter());
       if (err) return toast(t('e_' + err));
       if (d.rectifiesId) { const o = byId('docs', d.rectifiesId); if (o) o.status = 'rectified'; }
       if (d.quoteId) { const q = byId('docs', d.quoteId); if (q) q.status = 'invoiced'; }
@@ -415,10 +507,11 @@ const views = {
       btn(t('toInvoice'), () => {
         const prev = db.docs.find(x => x.quoteId === d.id);
         if (prev) return go('#docs/' + prev.id);
-        addDoc(newDoc('invoice', { clientId: d.clientId, lines: copyLines(d.lines), isp: d.isp, irpf: d.irpf, quoteId: d.id }));
-      }, 'primary'));
+        addDoc(newDoc('invoice', { clientId: d.clientId, lines: finalLines(d), isp: d.isp, irpf: d.irpf, quoteId: d.id }));
+      }, 'primary'), btn(t('advance'), () => advanceForm(d)));
     if (d.kind === 'invoice' && locked && d.status !== 'rectified') actions.push(
-      d.status === 'due' ? btn(t('paid'), () => set('status', 'paid'), 'primary') : btn(t('unpaid'), () => set('status', 'due')),
+      d.status === 'due' ? [btn(t('addPayment'), () => paymentForm(d), 'primary'), btn(t('paid'), () => { d.payments = [...(d.payments || []), { id: uid(), amount: C.pending(d), date: C.today(), method: 'transfer' }]; set('status', 'paid'); })]
+        : btn(t('unpaid'), () => { d.payments = []; set('status', 'due'); }),
       btn(t('rectify'), () => {
         const prev = db.docs.find(x => x.rectifiesId === d.id);
         if (prev) return go('#docs/' + prev.id);
@@ -436,9 +529,17 @@ const views = {
         h('label', { class: 'check' }, t('isp'), h('input', { type: 'checkbox', checked: d.isp, onchange: e => set('isp', e.target.checked) }))) : null,
       h('p', { class: 'hint' }, t('taxHint')),
       linesEditor(d, locked),
+      d.payments?.length ? [h('h2', {}, t('payments') + ' · ' + t('left') + ' ' + C.eur(C.pending(d))), h('div', { class: 'list' }, d.payments.map(p =>
+        row(C.eur(p.amount), C.fdate(p.date) + ' · ' + t(p.method), '✕', null, () => { if (confirm(t('confirmDel'))) { d.payments = d.payments.filter(x => x.id !== p.id); set('status', 'due'); } }, lead(icon('expenses')))))] : null,
       h('label', {}, t('notes'), h('textarea', { rows: '3', value: d.notes || '', disabled: locked, onchange: e => set('notes', e.target.value) })),
       d.signature ? h('p', {}, '✓ ' + t('signed') + ' ' + C.fdate(d.signedAt)) : null,
       h('div', { class: 'actions' }, d.kind === 'quote' && locked && d.status !== 'invoiced' && !d.signature ? btn(t('sign'), () => signaturePad(sig => { d.signature = sig; d.signedAt = C.today(); save().then(render); })) : null, actions)];
+  },
+  agenda() {
+    const open = db.jobs.filter(j => j.status !== 'done').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    const days = [...new Set(open.map(j => j.date))];
+    return [header(t('agenda'), btn('+ ' + t('job'), () => editJob(), 'primary')),
+      days.length ? days.map(d => [h('h2', {}, d ? new Date(d + 'T12:00').toLocaleDateString(db.settings.lang + '-ES', { weekday: 'long', day: 'numeric', month: 'long' }) : '—'), list(open.filter(j => j.date === d).map(jobRow))]) : list([])];
   },
   items: () => [header(t('items'), btn('+ ' + t('new'), () => editItem(), 'primary')),
     searchList([...db.items].sort((a, b) => a.name.localeCompare(b.name)), i => i.name, i => row(i.name, i.unit + ' · IVA ' + i.vat + '%', C.eur(i.price), null, () => editItem(i), lead(icon('items'))))],
@@ -454,13 +555,13 @@ const views = {
       h('div', { class: 'totals wide' }, [['sales', q.base], ['vatOut', q.vat], ['irpfW', q.irpf], ['spent', q.exBase], ['vatIn', q.exVat], ['vatDue', q.vatDue], ['profit', q.profit]].map(([k, v]) => h('div', {}, h('span', {}, t(k)), h('b', {}, C.eur(v))))),
       h('p', { class: 'hint' }, t('estimate')),
       btn(t('csv'), () => {
-        const rows = [['Tipus', 'Numero', 'Data', 'Nom', 'NIF', 'Concepte', 'Base', 'IVA', 'IRPF', 'Total']];
-        for (const d of db.docs) if (d.kind !== 'quote' && d.number && inQ(d.date)) { const x = C.totals(d); rows.push(['Factura', d.number, C.fdate(d.date), d.client.name, d.client.nif, d.lines.map(l => l.desc).join(' / '), n(x.base), n(x.vat), n(x.irpf), n(x.total)]); }
+        const rows = [['Tipus', 'Numero', 'Data', 'Nom', 'NIF', 'Concepte', 'Base', 'IVA', 'IRPF', 'Total', 'Pendent']];
+        for (const d of db.docs) if (d.kind !== 'quote' && d.number && inQ(d.date)) { const x = C.totals(d); rows.push(['Factura', d.number, C.fdate(d.date), d.client.name, d.client.nif, d.lines.map(l => l.desc).join(' / '), n(x.base), n(x.vat), n(x.irpf), n(x.total), n(d.status === 'rectified' || d.kind === 'rect' ? 0 : C.pending(d))]); }
         for (const e of db.expenses) if (inQ(e.date)) { const b = Math.round(e.total / (1 + e.vat / 100)); rows.push(['Despesa', '', C.fdate(e.date), e.supplier, '', e.concept, n(b), n(e.total - b), '', n(e.total)]); }
         download(`lampista-${ui.year}-T${ui.qt}.csv`, C.csv(rows), 'text/csv;charset=utf-8');
       }, 'primary')];
   },
-  more: () => [header(t('more')), list(['items', 'expenses', 'reminders', 'summary', 'settings'].map(k => row(t(k), '', '›', '#' + k, null, lead(icon(k)))))],
+  more: () => [header(t('more')), list(['agenda', 'items', 'expenses', 'reminders', 'summary', 'settings'].map(k => row(t(k), '', '›', '#' + k, null, lead(icon(k)))))],
   settings() {
     const s = db.settings;
     const field = (k, label, type = 'text') => h('label', {}, label, h(type === 'area' ? 'textarea' : 'input', {
@@ -476,6 +577,10 @@ const views = {
       } }));
     return [header(t('settings')),
       h('label', {}, t('language'), h('select', { name: 'lang', onchange: e => { s.lang = e.target.value; save().then(render); } }, [['ca', 'Català'], ['es', 'Castellano']].map(([v, l]) => h('option', { value: v, selected: v === s.lang }, l)))),
+      h('h2', {}, t('sync')), h('p', { class: 'hint' }, t('syncHint') + (lastSync ? ' ' + t('lastSync') + ': ' + lastSync : '') + (db.devices.length > 1 && letter() ? ' · ' + t('series') + ' ' + letter() : '')),
+      h('div', { class: 'actions' }, btn(t('syncNow'), syncNow, 'primary')),
+      h('h2', {}, t('logo')), s.logo ? h('img', { class: 'logo', src: s.logo.data, alt: '' }) : null,
+      h('div', { class: 'actions' }, fileButton(t('pickLogo'), setLogo), s.logo ? btn(t('del'), () => { s.logo = null; save().then(render); }, 'danger') : null),
       h('h2', {}, t('company')), field('name', t('name')), field('nif', t('nif')), field('address', t('address'), 'area'), field('phone', t('phone')), field('email', t('email')), field('iban', t('iban')), field('reg', t('reg')),
       h('h2', {}, t('docs')), field('rate', t('rate'), 'num'), field('vat', t('defVat'), 'num'), field('validity', t('validity'), 'num'), field('invPrefix', t('invPrefix')), field('quotePrefix', t('quotePrefix')), field('rectPrefix', t('rectPrefix')), field('terms', t('terms'), 'area'),
       h('h2', {}, t('security')), h('p', { class: 'hint' }, t('pinHint')),
@@ -500,6 +605,9 @@ try {
   db = await Store.load();
   if (!db) { db = C.empty(); await Store.save(db); db = await Store.load(); }
   pin = await Store.getPin();
+  device = await Store.getLocal('device');
+  if (!device) { device = uid(); await Store.setLocal('device', device); }
+  lastSync = await Store.getLocal('lastSync') || '';
 } catch (e) {
   $('#main').textContent = 'No es poden desar dades en aquest navegador (mode privat?). / No se pueden guardar datos en este navegador (¿modo privado?).';
   return;
@@ -510,7 +618,9 @@ document.addEventListener('visibilitychange', async () => {
   if (document.hidden) hiddenAt = Date.now();
   else if (hiddenAt && Date.now() - hiddenAt > 300000) { pin = await Store.getPin(); lock(); }
 });
-if (pin) lock(); else render();
+const back = Drive.takeToken();
+const resume = async () => { if (await Store.getLocal('syncPending')) { await Store.setLocal('syncPending', null); if (back) syncNow(); } };
+if (pin) { afterUnlock = resume; lock(); } else { render(); resume(); }
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(console.error);
 })();

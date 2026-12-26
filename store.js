@@ -27,6 +27,9 @@ window.Store = (() => {
     // El PIN va a part: no entra a les còpies.
     getPin: () => run(['kv'], 'readonly', (tx, set) => { tx.objectStore('kv').get('pin').onsuccess = e => set(e.target.result); }),
     setPin: rec => run(['kv'], 'readwrite', tx => rec ? tx.objectStore('kv').put(rec, 'pin') : tx.objectStore('kv').delete('pin')),
+    // Dades d'aquest aparell (no viatgen): identificador i contrasenya de sincronització.
+    getLocal: key => run(['kv'], 'readonly', (tx, set) => { tx.objectStore('kv').get(key).onsuccess = e => set(e.target.result); }),
+    setLocal: (key, val) => run(['kv'], 'readwrite', tx => val == null ? tx.objectStore('kv').delete(key) : tx.objectStore('kv').put(val, key)),
     putPhoto: (id, data) => run(['photos'], 'readwrite', tx => tx.objectStore('photos').put(data, id)),
     getPhoto: id => run(['photos'], 'readonly', (tx, set) => { tx.objectStore('photos').get(id).onsuccess = e => set(e.target.result); }),
     delPhoto: id => run(['photos'], 'readwrite', tx => tx.objectStore('photos').delete(id)),

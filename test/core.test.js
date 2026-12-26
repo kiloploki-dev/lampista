@@ -58,3 +58,23 @@ test('còpia xifrada i PIN', async () => {
   const r = await C.pinRecord('1234');
   assert.ok(await C.pinOk('1234', r) && !await C.pinOk('1235', r));
 });
+test('combinar dos aparells', () => {
+  const base = db(); base.docs.push(inv({ id: 'f', number: 'F2027-0001', date: '2027-01-01', status: 'due' })); base.jobs.push({ id: 'j', title: 'x', photos: ['p1'], lines: [] });
+  const copy = () => JSON.parse(JSON.stringify(base));
+  const a = copy(), b = copy();
+  a.clients.push({ id: 'n1', name: 'Mòbil' }); a.jobs[0].photos = []; a.settings.name = 'Nou nom'; C.stamp(base, a, 100);
+  b.clients.push({ id: 'n2', name: 'PC' }); b.docs[0].payments = [{ id: 'q', amount: 500 }]; b.settings.phone = '9'; C.stamp(base, b, 200);
+  for (const m of [C.merge(a, b), C.merge(b, a)]) {
+    assert.equal(m.clients.length, 3); assert.deepEqual(m.jobs[0].photos, []);
+    assert.equal(m.settings.name, 'Nou nom'); assert.equal(m.settings.phone, '9'); assert.equal(C.pending(m.docs[0]), 1210 - 500);
+  }
+  const before = JSON.parse(JSON.stringify(a)); a.clients = a.clients.filter(c => c.id !== 'n1'); C.stamp(before, a, 300);
+  assert.ok(!C.merge(b, a).clients.some(c => c.id === 'n1'));
+});
+test('anticip, lletres i duplicats', () => {
+  const q = { lines: [{ qty: '1', price: 10000, vat: 21 }, { qty: '1', price: 5000, vat: 10 }] };
+  assert.deepEqual(C.advanceLines(q, 30, 'a').map(l => [l.price, l.vat]), [[3000, 21], [1500, 10]]);
+  assert.deepEqual(['x', 'y', 'z'].map(i => C.deviceLetter(['x', 'y'], i)), ['', 'B', '']);
+  const d = db(); const i = inv(); d.docs.push(i); C.issue(i, d, '2027-01-01', 'B'); assert.equal(i.number, 'FB2027-0001');
+  assert.deepEqual(C.duplicates({ docs: [{ number: 'F1' }, { number: 'F1' }] }), ['F1']);
+});

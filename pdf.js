@@ -87,6 +87,11 @@
     let y = 55;
     const iss = d.issuer || {}, cli = d.client || {};
     p.rect(0, 0, W, 8, 0.2);
+    if (iss.logo) {
+      const k = Math.min(160 / iss.logo.w, 56 / iss.logo.h);
+      p.image(atob(iss.logo.data.split(',')[1]), iss.logo.w, iss.logo.h, M, 28, iss.logo.w * k, iss.logo.h * k);
+      y = 28 + iss.logo.h * k + 20;
+    }
     p.wrap(iss.name || '', 16, 270).forEach(s => { p.text(M, y, s, { size: 16, bold: true }); y += 18; });
     for (const s of [iss.nif && 'NIF ' + iss.nif, ...p.wrap(iss.address || '', 9, 260), iss.phone, iss.email, iss.reg])
       if (s) { p.text(M, y, s, { size: 9, gray: 0.35 }); y += 12; }
