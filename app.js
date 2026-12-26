@@ -251,6 +251,9 @@ function searchList(items, text, toRow) {
   return [h('input', { type: 'search', placeholder: t('search'), oninput: e => paint(e.target.value) }), out];
 }
 const jobRow = j => row(j.title, [C.fdate(j.date), j.time, cname(j.clientId)].filter(Boolean).join(' · '), badge(j.status), '#jobs/' + j.id, null, dateLead(j.date));
+const COLORS = ['granat', 'petroli', 'blau', 'verd', 'morat', 'taronja', 'gris'];
+// Qui tenia triat «clar» o «fosc» conserva el blau petroli.
+const colorOf = s => COLORS.includes(s.color) ? s.color : ['light', 'dark'].includes(s.theme) ? 'petroli' : 'granat';
 const stateOf = d => C.state(d, C.today(), db.settings.payDays);
 const docRow = d => { const name = d.client?.name || cname(d.clientId); return row(name || t('draft'), [d.number || t('draft'), C.fdate(d.date)].join(' · '), [C.eur(C.totals(d).total), badge(stateOf(d))], '#docs/' + d.id, null, lead(initials(name || '?'), 'person')); };
 // Llista de documents amb filtres per estat i la suma del que es veu.
@@ -641,7 +644,9 @@ const views = {
         save();
       } }));
     return [header(t('settings')),
-      h('label', {}, t('theme'), h('select', { name: 'theme', onchange: e => { s.theme = e.target.value; save().then(render); } }, ['rose', 'light', 'dark'].map(v => h('option', { value: v, selected: v === (s.theme || 'rose') }, t(v))))),
+      h('label', {}, t('theme'), h('select', { name: 'theme', onchange: e => { s.theme = e.target.value; save().then(render); } }, ['dark', 'light'].map(v => h('option', { value: v, selected: v === (s.theme === 'light' ? 'light' : 'dark') }, t(v))))),
+      h('label', {}, t('color')),
+      h('div', { class: 'swatches' }, COLORS.map(c => h('button', { type: 'button', class: 'swatch' + (colorOf(s) === c ? ' on' : ''), 'data-color': c, title: t('col_' + c), 'aria-label': t('col_' + c), 'aria-pressed': String(colorOf(s) === c), onclick: () => { s.color = c; save().then(render); } }, colorOf(s) === c ? '✓' : ''))),
       h('label', {}, t('language'), h('select', { name: 'lang', onchange: e => { s.lang = e.target.value; save().then(render); } }, [['ca', 'Català'], ['es', 'Castellano']].map(([v, l]) => h('option', { value: v, selected: v === s.lang }, l)))),
       h('h2', {}, t('sync')), h('p', { class: 'hint' }, t('syncHint') + (lastSync ? ' ' + t('lastSync') + ': ' + lastSync : '') + (db.devices.length > 1 && letter() ? ' · ' + t('series') + ' ' + letter() : '')),
       h('div', { class: 'actions' }, btn(t('syncNow'), syncNow, 'primary')),
@@ -662,7 +667,8 @@ function render() {
   const view = Object.hasOwn(views, name) ? name : 'home';
   document.documentElement.lang = db.settings.lang;
   document.body.classList.toggle('light', db.settings.theme === 'light');
-  document.body.classList.toggle('rose', !['light', 'dark'].includes(db.settings.theme));
+  document.body.classList.toggle('dk', db.settings.theme !== 'light');
+  document.body.dataset.color = colorOf(db.settings);
   document.body.classList.toggle('home', !location.hash || location.hash === '#home');
   const top = ['home', 'clients', 'jobs', 'docs'].includes(view) ? view : 'more';
   $('#nav').replaceChildren(h('div', { class: 'brand' }, icon('drop'), 'Lampista'),

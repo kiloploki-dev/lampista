@@ -5,3 +5,6 @@ Mòbil primer (375 px); a partir de 900 px, barra lateral. Botons de 44 px com a
 
 ## Aspecte clar (per defecte)
 Fons gris molt clar, targetes blanques, capçalera amb el degradat petroli. El fosc es tria als Ajustos.
+
+## Colors
+Modo fosc (per defecte) o clar, i set colors: granat (per defecte), blau petroli, blau, verd, morat, taronja i gris. El color canvia capçaleres, botons i gràfics; els avisos vermells no canvien.
