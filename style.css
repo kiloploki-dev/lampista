@@ -111,3 +111,27 @@ body.light{background:var(--bg)}body.light::before{content:none}
 .light main header .primary,.light .hero a.button{background:#fff;color:#0c6a80}
 .tabs button{font-size:.85rem;padding-left:4px;padding-right:4px;white-space:nowrap;min-width:0}
 .light input:not(:disabled),.light select,.light textarea:not(:disabled){background:#fff;color:var(--ink);border-color:var(--line)}.light input::placeholder{color:var(--mute)}
+/* Panell d'inici */
+:root{--c1:#f08a3c;--c2:#5cc8e0;--c3:#9af0c3;--c4:#c8a2ff;--c5:#ffd166}
+body.rose{--bg:#2a1219;--card:#ffffff1a;--solid:#4a2230;--ink:#fff;--mute:#f0d3da;--line:#ffffff2b;--brand:#ffc2d1;--accent:#ffc49a;--soft:#ffffff22;--on:#4a0f22;--c1:#ff7a9c;--c2:#ffc2d1;--c3:#ffd166;--c4:#c8a2ff;--c5:#8fdcf0}
+body.rose::before{background:radial-gradient(900px 600px at 85% 0%,#a8506a 0%,transparent 70%),linear-gradient(160deg,#1d0c12,#4a1d2c 55%,#7a3b4c)}
+.rose dialog{background:linear-gradient(160deg,#3d1824,#6b2c40)}.rose nav{background:#22101699}.rose .hero{background:linear-gradient(135deg,#7d1637,#a3264c)}
+.light{--c1:#0c6a80;--c2:#f08a3c;--c3:#2f9e6b;--c4:#7c5cd6;--c5:#d69e2e}
+body.home main{max-width:1180px}
+.dash{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.dash>*{margin:0;min-width:0}
+.dash .card{backdrop-filter:blur(14px);border:1px solid var(--line)}
+.dash .stats{margin:0;gap:12px}.dash .stats a{color:var(--ink);background:var(--card);border:1px solid var(--line);padding:14px;box-shadow:var(--shadow)}.dash .stats a.accent{background:linear-gradient(135deg,#7d1637,#b02e55);color:#fff}.light .dash .stats a.accent{background:linear-gradient(135deg,#0a3147,#0c6a80)}
+.heroRow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ring{width:112px;height:112px;flex:none;border-radius:50%;display:grid;place-items:center;position:relative;background:conic-gradient(#fff var(--p),#ffffff2b 0)}
+.ring::before,.donut::before{content:"";position:absolute;inset:12px;border-radius:50%;background:#0d4a61}.rose .ring::before{background:#8c1d42}.light .ring::before{background:#0b4f68}
+.ring span{position:relative;text-align:center;font-size:.72rem}.ring b{display:block;font-size:1.4rem}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.days a{display:grid;justify-items:center;padding:6px 0 10px;border-radius:12px;text-decoration:none;color:var(--ink);position:relative}.days small{color:var(--mute);text-transform:uppercase;font-size:.65rem}.days a.now{background:var(--c1);color:#fff}.days a.now small{color:#fff}.days a.busy::after{content:"";position:absolute;bottom:3px;width:5px;height:5px;border-radius:50%;background:currentColor}
+.week .list .row{box-shadow:none;border-color:var(--line)}
+.key{display:flex;gap:14px;margin:0;font-size:.75rem;color:var(--mute)}.key i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;background:var(--c1)}.key span+span i{background:var(--c2)}
+.dash .chart{height:170px}.dash .chart>div>div{flex:1;width:100%;display:flex;flex-direction:row;align-items:flex-end;justify-content:center;gap:3px;min-height:0}
+.dash .chart i,.dash .chart div:last-child i{max-width:18px;background:var(--c1)}.dash .chart i+i,.dash .chart div:last-child i+i{background:var(--c2)}
+.shareRow{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:center}
+.donut{width:140px;height:140px;border-radius:50%;position:relative;display:grid;place-items:center;flex:none}.donut::before{inset:18px;background:var(--solid)}.donut span{position:relative;font-weight:800;font-size:.95rem}
+.ranks{flex:1;min-width:190px;display:grid;gap:9px}.ranks a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;color:var(--ink);text-decoration:none;font-size:.85rem}.ranks i{grid-column:1/-1;height:6px;border-radius:99px;display:block}
+@media (min-width:900px){.dash{grid-template-columns:repeat(12,minmax(0,1fr))}.dash .hero{grid-column:span 8}.dash .week{grid-column:span 4;grid-row:span 2}.dash .stats{grid-column:span 8;grid-template-columns:repeat(4,1fr)}.dash .revenue{grid-column:span 7}.dash .share{grid-column:span 5}}
+.hero .big{white-space:nowrap;font-size:clamp(1.7rem,8vw,2.3rem)}@media (max-width:420px){.ring{width:92px;height:92px}}

@@ -444,31 +444,60 @@ const views = {
     const due = db.docs.filter(d => d.kind === 'invoice' && d.status === 'due');
     const rem = db.reminders.filter(r => r.date <= C.addDays(today, 30)).sort((a, b) => a.date.localeCompare(b.date));
     const stale = (db.clients.length || db.docs.length) && (!db.settings.lastBackup || C.addDays(db.settings.lastBackup, 7) <= today);
-    // Facturat (base) dels últims sis mesos.
+    // Panell: facturat (base) i despeses dels últims sis mesos, cobrament de l'any i clients.
+    const sales = db.docs.filter(d => C.isSale(d) && d.number), year = today.slice(0, 4);
     const months = [5, 4, 3, 2, 1, 0].map(i => {
       const key = C.addMonths(today.slice(0, 8) + '01', -i).slice(0, 7);
-      return { key, sum: db.docs.filter(d => C.isSale(d) && d.number && d.date.startsWith(key)).reduce((s, d) => s + C.totals(d).base, 0) };
+      return { key, sum: sales.filter(d => d.date.startsWith(key)).reduce((s, d) => s + C.totals(d).base, 0), exp: db.expenses.filter(e => e.date.startsWith(key)).reduce((s, e) => s + e.total, 0) };
     });
-    const max = Math.max(1, ...months.map(m => m.sum));
+    const max = Math.max(1, ...months.flatMap(m => [m.sum, m.exp]));
     const month = key => new Date(key + '-15T12:00').toLocaleDateString(db.settings.lang + '-ES', { month: 'short' }).replace(/^de |\.$/g, '');
-    const bar = m => { const i = h('i'); i.style.height = Math.max(0, m.sum / max * 75) + '%'; return h('div', { title: C.eur(m.sum) }, h('span', {}, m.sum ? Math.round(m.sum / 100) + '€' : ''), i, month(m.key)); };
-    return [h('section', { class: 'hero' },
-        h('small', {}, new Date().toLocaleDateString(db.settings.lang + '-ES', { weekday: 'long', day: 'numeric', month: 'long' })),
-        h('h1', {}, db.settings.name || 'Lampista'),
-        Drive.clientId() ? h('button', { type: 'button', class: 'syncbtn', onclick: syncNow }, t('syncNow')) : null,
-        h('small', {}, t('unpaidInv')), h('div', { class: 'big' }, C.eur(due.reduce((s, d) => s + C.pending(d), 0))),
-        due.some(d => stateOf(d) === 'overdue') ? h('a', { class: 'late', href: '#docs', onclick: () => { ui.tab = 'invoice'; ui.filter = 'overdue'; } }, t('f_overdue') + ': ' + C.eur(due.filter(d => stateOf(d) === 'overdue').reduce((s, d) => s + C.pending(d), 0))) : null,
+    const css = (el, props) => { for (const [k, v] of Object.entries(props)) el.style.setProperty(k, v); return el; };
+    const bar = v => css(h('i'), { height: Math.max(0, v / max * 100) + '%' });
+    const invoices = db.docs.filter(d => d.kind === 'invoice' && d.number && d.status !== 'rectified' && d.date.startsWith(year));
+    const billed = invoices.reduce((s, d) => s + C.totals(d).total, 0), open_ = invoices.reduce((s, d) => s + C.pending(d), 0);
+    const pct = billed ? Math.round((billed - open_) / billed * 100) : 0;
+    const by = new Map();
+    for (const d of sales) if (d.date.startsWith(year)) by.set(d.clientId, (by.get(d.clientId) || 0) + C.totals(d).base);
+    const top = [...by].filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 5), all = [...by].reduce((s, x) => s + Math.max(0, x[1]), 0);
+    const tones = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)'];
+    let at = 0;
+    const slices = top.map((x, i) => { const from = at; at += x[1] / all * 100; return tones[i] + ' ' + from + '% ' + at + '%'; });
+    if (at < 100) slices.push('var(--line) ' + at + '% 100%');
+    const monday = C.addDays(today, -((new Date(today + 'T12:00').getDay() + 6) % 7));
+    const week = [0, 1, 2, 3, 4, 5, 6].map(i => C.addDays(monday, i));
+    const card = (cls, title, ...kids) => h('section', { class: 'card ' + cls }, h('h2', {}, title), ...kids);
+    const stat = (href, value, label, cls) => h('a', { href, class: cls || null }, h('b', {}, value), h('span', {}, label));
+    return [h('div', { class: 'dash' },
+        h('section', { class: 'hero' },
+          h('small', {}, new Date().toLocaleDateString(db.settings.lang + '-ES', { weekday: 'long', day: 'numeric', month: 'long' })),
+          h('h1', {}, db.settings.name || 'Lampista'),
+          Drive.clientId() ? h('button', { type: 'button', class: 'syncbtn', onclick: syncNow }, t('syncNow')) : null,
+          h('div', { class: 'heroRow' },
+            h('div', {}, h('small', {}, t('unpaidInv')), h('div', { class: 'big' }, C.eur(due.reduce((s, d) => s + C.pending(d), 0))),
+              due.some(d => stateOf(d) === 'overdue') ? h('a', { class: 'late', href: '#docs', onclick: () => { ui.tab = 'invoice'; ui.filter = 'overdue'; } }, t('f_overdue') + ': ' + C.eur(due.filter(d => stateOf(d) === 'overdue').reduce((s, d) => s + C.pending(d), 0))) : null),
+            css(h('div', { class: 'ring', title: t('collected') + ' ' + year }, h('span', {}, h('b', {}, pct + '%'), t('collected'))), { '--p': pct + '%' }))),
+        card('week', t('agenda'),
+          h('div', { class: 'days' }, week.map(d => h('a', { href: '#agenda', class: (d === today ? 'now' : '') + (active.some(j => j.date === d) ? ' busy' : '') }, h('small', {}, new Date(d + 'T12:00').toLocaleDateString(db.settings.lang + '-ES', { weekday: 'narrow' })), h('b', {}, String(+d.slice(8)))))),
+          list(next.slice(0, 3).map(jobRow))),
         h('div', { class: 'stats' },
-          h('a', { href: '#jobs' }, h('b', {}, String(active.length)), h('span', {}, t('openJobs'))),
-          h('a', { href: '#summary' }, h('b', {}, C.eur(months[5].sum)), h('span', {}, t('monthSales'))))),
+          stat('#clients', String(db.clients.length), t('clients')),
+          stat('#jobs', String(active.length), t('openJobs')),
+          stat('#summary', C.eur(months[5].sum), t('monthSales'), 'accent'),
+          stat('#expenses', C.eur(months[5].exp), t('monthExpenses'))),
+        card('revenue', t('sales6'),
+          h('p', { class: 'key' }, h('span', {}, h('i'), t('sales')), h('span', {}, h('i'), t('spent'))),
+          h('div', { class: 'chart' }, months.map(m => h('div', { title: C.eur(m.sum) + ' / ' + C.eur(m.exp) }, h('span', {}, m.sum ? Math.round(m.sum / 100) + '€' : ''), h('div', {}, bar(m.sum), bar(m.exp)), month(m.key))))),
+        card('share', t('byClient') + ' ' + year,
+          top.length ? h('div', { class: 'shareRow' },
+            css(h('div', { class: 'donut' }, h('span', {}, C.eur(all))), { background: 'conic-gradient(' + slices.join(',') + ')' }),
+            h('div', { class: 'ranks' }, top.map(([id, v], i) => h('a', { href: '#clients/' + id }, h('span', {}, cname(id) || '—'), h('b', {}, C.eur(v)), css(h('i'), { width: v / top[0][1] * 100 + '%', background: tones[i] }))))) : list([]))),
       h('div', { class: 'quick' },
         tile('jobs', t('job'), () => editJob()), tile('quote', t('quote'), () => addDoc(newDoc('quote'))),
         tile('invoice', t('invoice'), () => addDoc(newDoc('invoice'))), tile('person', t('client'), () => editClient())),
       stale ? h('div', { class: 'warn' }, icon('warn'), h('span', {}, t('backupWarn')), btn(t('export'), exportBackup)) : null,
       !db.settings.nif ? h('a', { class: 'warn', href: '#settings' }, icon('settings'), h('span', {}, t('e_company'))) : null,
       late.length ? [h('h2', {}, t('late')), list(late.map(jobRow))] : null,
-      h('h2', {}, t('today')), list(next.map(jobRow)),
-      months.some(m => m.sum) ? h('section', { class: 'card' }, h('h2', {}, t('sales6')), h('div', { class: 'chart' }, months.map(bar))) : null,
       h('h2', {}, t('unpaidInv')), list(due.map(docRow)),
       h('h2', {}, t('nextRem')), list(rem.map(remRow))];
   },
@@ -612,7 +641,7 @@ const views = {
         save();
       } }));
     return [header(t('settings')),
-      h('label', {}, t('theme'), h('select', { name: 'theme', onchange: e => { s.theme = e.target.value; save().then(render); } }, ['light', 'dark'].map(v => h('option', { value: v, selected: v === (s.theme || 'light') }, t(v))))),
+      h('label', {}, t('theme'), h('select', { name: 'theme', onchange: e => { s.theme = e.target.value; save().then(render); } }, ['rose', 'light', 'dark'].map(v => h('option', { value: v, selected: v === (s.theme || 'rose') }, t(v))))),
       h('label', {}, t('language'), h('select', { name: 'lang', onchange: e => { s.lang = e.target.value; save().then(render); } }, [['ca', 'Català'], ['es', 'Castellano']].map(([v, l]) => h('option', { value: v, selected: v === s.lang }, l)))),
       h('h2', {}, t('sync')), h('p', { class: 'hint' }, t('syncHint') + (lastSync ? ' ' + t('lastSync') + ': ' + lastSync : '') + (db.devices.length > 1 && letter() ? ' · ' + t('series') + ' ' + letter() : '')),
       h('div', { class: 'actions' }, btn(t('syncNow'), syncNow, 'primary')),
@@ -632,7 +661,9 @@ function render() {
   const [name, id] = location.hash.slice(1).split('/');
   const view = Object.hasOwn(views, name) ? name : 'home';
   document.documentElement.lang = db.settings.lang;
-  document.body.classList.toggle('light', db.settings.theme !== 'dark');
+  document.body.classList.toggle('light', db.settings.theme === 'light');
+  document.body.classList.toggle('rose', !['light', 'dark'].includes(db.settings.theme));
+  document.body.classList.toggle('home', !location.hash || location.hash === '#home');
   const top = ['home', 'clients', 'jobs', 'docs'].includes(view) ? view : 'more';
   $('#nav').replaceChildren(h('div', { class: 'brand' }, icon('drop'), 'Lampista'),
     ...['home', 'clients', 'jobs', 'docs', 'more'].map(k => h('a', { href: '#' + k, class: top === k ? 'on' : null }, h('i', {}, icon(k)), t(k))));
