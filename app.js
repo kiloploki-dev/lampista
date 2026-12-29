@@ -870,7 +870,7 @@ for (const ev of ['error', 'unhandledrejection']) addEventListener(ev, () => { i
 const back = Drive.takeToken();
 const made = C.recurring(db, C.today());
 if (made) save().then(ok => { if (ok && !locked) { render(); toast(t('madeDrafts').replace('{n}', made)); } });
-const resume = async () => { if (await Store.getLocal('syncPending')) { await Store.setLocal('syncPending', null); if (back) syncNow(); } };
+const resume = async () => { if (await Store.getLocal('syncPending')) { await Store.setLocal('syncPending', null); if (back) syncNow(); else toast(t('syncErr')); } };
 if (pin) { afterUnlock = resume; lock(); } else { render(true); resume(); }
 navigator.storage?.persist?.();
 if (window.updateReady) dispatchEvent(new Event('app-update'));

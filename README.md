@@ -31,6 +31,7 @@ Per tornar enrere: `git revert` del canvi, `node tools/versio.js` i puja-ho.
 ## Proves
 - Càlculs i dades: `node --test test/core.test.js`
 - App sencera en un navegador: `node test/e2e.js` (cal Playwright)
+- Sincronització entre dos aparells amb un Google simulat: `node test/sync.js`
 - Versió al dia: `node tools/versio.js --check`
 
 GitHub les passa soles a cada proposta de canvi (`.github/workflows/proves.yml`).

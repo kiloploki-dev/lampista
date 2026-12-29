@@ -19,3 +19,4 @@ jobs:
       - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.63.0
       - run: npx playwright install --with-deps chromium
       - run: node test/e2e.js
+      - run: node test/sync.js
