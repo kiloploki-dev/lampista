@@ -9,7 +9,7 @@ const server = http.createServer((q, r) => {
 });
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 // Un compte de Google de mentida, compartit pels aparells.
-const drive = new Map(), asked = []; let deny = false, expired = false, broken = false, ids = 0;
+const drive = new Map(), asked = []; let deny = false, expired = false, broken = false, cut = false, ids = 0;
 const google = async route => {
   const u = new URL(route.request().url());
   asked.push(u.searchParams);
@@ -22,9 +22,9 @@ const api = async route => {
   const reply = (status, body = '') => route.fulfill({ status, headers: cors, body });
   if (q.method() === 'OPTIONS') return reply(204);
   if (expired) { expired = false; return reply(401); }
-  if (broken) return reply(500);
+  if (broken || (cut && q.method() === 'PATCH')) return reply(500);
   assert.equal(q.headers().authorization, 'Bearer permis');
-  if (q.method() === 'GET' && !id) return reply(200, JSON.stringify({ files: [...drive].map(([id, f]) => ({ id, name: f.name })) }));
+  if (q.method() === 'GET' && !id) return reply(200, JSON.stringify({ files: [...drive].map(([id, f]) => ({ id, name: f.name, size: String(f.text.length) })) }));
   if (q.method() === 'GET') return reply(200, drive.get(id).text);
   if (q.method() === 'POST') { const j = q.postDataJSON(), n = 'f' + ++ids; assert.deepEqual(j.parents, ['appDataFolder']); drive.set(n, { name: j.name, text: '' }); return reply(200, JSON.stringify({ id: n })); }
   if (q.method() === 'PATCH') { drive.get(id).text = q.postData(); return reply(200, '{}'); }
@@ -77,6 +77,10 @@ const step = async (name, fn) => { try { await fn(); console.log('ok   ' + name)
   await step('permís denegat: l’app continua i es pot tornar a provar', async () => {
     deny = true; await pc.evaluate(() => sessionStorage.removeItem('gtoken')); await sync(pc); await pc.waitForURL(/#settings$/); await pc.waitForSelector('nav a'); await toast(pc, 'No se ha podido sincronizar');
     deny = false; await sync(pc); await done(pc);
+  });
+  await step('pujada tallada a mitges: la següent sincronització se’n recupera', async () => {
+    drive.clear(); cut = true; await sync(phone); await toast(phone, 'No se ha podido'); cut = false;
+    await sync(phone); await done(phone); await sync(pc); await done(pc); assert.equal(drive.size, 2); assert.ok([...drive.values()].every(f => f.text));
   });
   await step('cap error', async () => assert.deepEqual(errors, []));
   await browser.close(); server.close(); console.log(failed ? failed + ' proves han fallat' : 'Tot correcte'); process.exitCode = failed ? 1 : 0;

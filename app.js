@@ -462,7 +462,7 @@ async function syncNow() {
   syncing = true; toast(t('syncing'));
   try {
     const files = await Drive.list(), mainId = files.get('lampista.sync');
-    if (mainId) {
+    if (mainId && !files.empty.has('lampista.sync')) {
       let remote;
       try { remote = C.parseBackup(await C.unseal(await Drive.read(mainId), pass)).db; }
       catch (e) { if (/drive|auth|fetch/i.test(e.message)) throw e; await Store.setLocal('syncPass', null); toast(t('badPass')); return; }
@@ -472,8 +472,8 @@ async function syncNow() {
     const wanted = [...db.jobs.flatMap(j => j.photos), ...db.expenses.map(e => e.photo).filter(Boolean)];
     for (const id of wanted) {
       const name = 'photo-' + id, local = await Store.getPhoto(id);
-      if (local && !files.has(name)) await Drive.write(name, await C.seal(local, pass));
-      else if (!local && files.has(name)) await Store.putPhoto(id, await C.unseal(await Drive.read(files.get(name)), pass));
+      if (local && (!files.has(name) || files.empty.has(name))) await Drive.write(name, await C.seal(local, pass), files.get(name));
+      else if (!local && files.has(name) && !files.empty.has(name)) await Store.putPhoto(id, await C.unseal(await Drive.read(files.get(name)), pass));
     }
     for (const [name, id] of files) if (name.startsWith('photo-') && db.deleted[name.slice(6)]) await Drive.remove(id);
     await Drive.write('lampista.sync', await C.seal(JSON.stringify({ app: 'lampista', db }), pass), mainId);

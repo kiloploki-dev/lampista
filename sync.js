@@ -26,10 +26,11 @@ window.Drive = (() => {
     return r;
   }
   async function list() {
-    const out = new Map(); let page = '';
+    // «empty»: fitxers que van quedar buits perquè la pujada es va tallar.
+    const out = new Map(); out.empty = new Set(); let page = '';
     do {
-      const j = await (await call(API + '?' + new URLSearchParams({ spaces: 'appDataFolder', fields: 'nextPageToken,files(id,name)', pageSize: '1000', ...(page ? { pageToken: page } : {}) }))).json();
-      for (const f of j.files) out.set(f.name, f.id);
+      const j = await (await call(API + '?' + new URLSearchParams({ spaces: 'appDataFolder', fields: 'nextPageToken,files(id,name,size)', pageSize: '1000', ...(page ? { pageToken: page } : {}) }))).json();
+      for (const f of j.files) { out.set(f.name, f.id); if (f.size === '0') out.empty.add(f.name); }
       page = j.nextPageToken;
     } while (page);
     return out;

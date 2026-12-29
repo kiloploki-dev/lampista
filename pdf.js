@@ -75,7 +75,7 @@
       },
       // jpeg: cadena binària; iw/ih en píxels.
       image(jpeg, iw, ih, x, y, w, h) {
-        images.push({ jpeg, iw, ih });
+        images.push({ jpeg, iw: iw | 0, ih: ih | 0 }); // poden venir d'una còpia importada
         cur.push(`q ${f(w)} 0 0 ${f(h)} ${f(x)} ${f(H - y - h)} cm /I${images.length} Do Q`);
       },
       bytes() {
